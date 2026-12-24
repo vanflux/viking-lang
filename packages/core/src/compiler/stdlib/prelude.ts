@@ -146,4 +146,28 @@ char* strdup(char* s) {
   }
   return copy;
 }
+
+int setresolution(int width, int height) {
+  canvassetx[0] = width;
+  canvassety[0] = height;
+  canvasresize[0] = 0;
+  return 0;
+}
+
+int setcolor(int gray) {
+  canvassetcolor[0] = gray;
+  return 0;
+}
+
+int setpixel(int x, int y) {
+  canvassetx[0] = x;
+  canvassety[0] = y;
+  canvasdrawpixel[0] = 0;
+  return 0;
+}
+
+int clearcanvas() {
+  canvasclear[0] = 0;
+  return 0;
+}
 `;

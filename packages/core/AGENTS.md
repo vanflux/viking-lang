@@ -37,7 +37,8 @@ src/
     pseudos/*           pseudo → basic instruction expansion (push, pop, ldi, mov, …)
   disassembler/
   simulator/            Simulation (event emitter), Memory, RegisterBank, memory-mapped IO devices
-    io/devices/         ConsoleDevice (readc/readi/writec/writei), CanvasDevice
+    io/devices/         ConsoleDevice (readc/readi/writec/writei), CanvasDevice (setX/setY, drawPixel, lines, clear,
+                        setColor: gray 0-255 used by draw events, resize: to the current x by y)
   compiler/             WIP compiler (see below); src/compiler/README.md walks through an example
 tests/
   integration/assembler/   asm fixtures compared against the official Viking assembler's hex output
@@ -94,7 +95,8 @@ tests/
    - Globals (`SSA.globals`) are collected before any function, so use before declaration works. Locals and
      params shadow them. Every read is `&__g_name` + `LOAD`, every write is a `STORE`; a global array evaluates
      to its address. The builtins (`BUILTINS` in `ssa.ts`) evaluate to the address of a label: `heapstart` →
-     `&$end`, `consolewritei` → `&console_writei`, `consolewritec` → `&console_writec`.
+     `&$end`, `consolewritei` → `&console_writei`, `consolewritec` → `&console_writec`, and one per canvas port
+     (`canvassetx` → `&canvas_setX`, … `canvassetcolor`, `canvasresize`).
    - A string literal is an `SSALiteralStringValue` of type `char*`, always materialized into a move (like
      `SSASymbolValue`). The AST already unescapes it: `\n`, `\t`, `\r` and `\0`; any other `\x` becomes `x`. SSA does
      not know where it lives.
@@ -168,8 +170,10 @@ Compiled end-to-end today:
   - strings: `strlen(s)`, `strcmp(a, b)` (0 when equal, the difference of the first different characters otherwise),
     `strcpy(dest, src)` and `strcat(dest, src)` (return `dest`), `strchr(s, c)` (address or 0), `strdup(s)` (`malloc` copy
     or 0)
+  - canvas: `setresolution(w, h)` (1 to 256, starts at 16 x 16), `setcolor(gray)` (0 black to 255 white),
+    `setpixel(x, y)`, `clearcanvas()`
   - reserved names when included: `malloc`, `free`, `print`, `println`, `printf`, `strlen`, `strcmp`, `strcpy`, `strcat`,
-    `strchr`, `strdup`, `heapfree`, `heaptop`
+    `strchr`, `strdup`, `setresolution`, `setcolor`, `setpixel`, `clearcanvas`, `heapfree`, `heaptop`
 - console output: `consolewritei[0] = n` and `consolewritec[0] = c` write to the console ports
 
 Not implemented yet (these throw):

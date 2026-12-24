@@ -1,41 +1,44 @@
 import type { CanvasDevice } from '@vanflux/viking-core';
 import { useEffect, useRef } from 'react';
-import { forEachLinePixel } from '../../machine/line';
 import panel from '../panel.module.css';
 import styles from './CanvasViewer.module.css';
 
-const SIZE = 16;
-const FILL_COLOR = '#111111';
+const DEFAULT_SIZE = 16;
+const MAX_SIZE = 256;
 const CLEAR_COLOR = '#dddddd';
 
 export function CanvasViewer({ canvasDevice }: { canvasDevice: CanvasDevice }) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
 
   useEffect(() => {
-    const context = canvasRef.current?.getContext('2d');
-    if (!context) return;
+    const canvas = canvasRef.current;
+    const context = canvas?.getContext('2d');
+    if (!canvas || !context) return;
 
-    const pixel = (color: string) => (x: number, y: number) => {
+    const fill = (color: string, x: number, y: number) => {
       context.fillStyle = color;
       context.fillRect(x, y, 1, 1);
     };
-    const line = (color: string) => (x0: number, y0: number, x1: number, y1: number) => forEachLinePixel(x0, y0, x1, y1, pixel(color));
     const clear = () => {
       context.fillStyle = CLEAR_COLOR;
-      context.fillRect(0, 0, SIZE, SIZE);
+      context.fillRect(0, 0, canvas.width, canvas.height);
+    };
+    const resize = (width: number, height: number) => {
+      canvas.width = Math.min(Math.max(width, 1), MAX_SIZE);
+      canvas.height = Math.min(Math.max(height, 1), MAX_SIZE);
+      clear();
     };
 
     const handlers = {
-      'draw pixel': pixel(FILL_COLOR),
-      'clear pixel': pixel(CLEAR_COLOR),
-      'draw line': line(FILL_COLOR),
-      'clear line': line(CLEAR_COLOR),
+      'draw pixel': (x: number, y: number, color: number) => fill(`rgb(${color}, ${color}, ${color})`, x, y),
+      'clear pixel': (x: number, y: number) => fill(CLEAR_COLOR, x, y),
       'clear': clear,
-      'reset': clear,
+      'resize': resize,
+      'reset': () => resize(DEFAULT_SIZE, DEFAULT_SIZE),
     };
 
     Object.entries(handlers).forEach(([event, handler]) => canvasDevice.on(event, handler));
-    clear();
+    resize(DEFAULT_SIZE, DEFAULT_SIZE);
     return () => Object.entries(handlers).forEach(([event, handler]) => void canvasDevice.off(event, handler));
   }, [canvasDevice]);
 
@@ -43,7 +46,7 @@ export function CanvasViewer({ canvasDevice }: { canvasDevice: CanvasDevice }) {
     <div className={panel.panel}>
       <div className={panel.title}>Canvas</div>
       <div className={styles.canvasContainer}>
-        <canvas ref={canvasRef} width={SIZE} height={SIZE} className={styles.canvas} />
+        <canvas ref={canvasRef} width={DEFAULT_SIZE} height={DEFAULT_SIZE} className={styles.canvas} />
       </div>
     </div>
   );

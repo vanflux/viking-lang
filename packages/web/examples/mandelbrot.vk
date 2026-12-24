@@ -1,0 +1,40 @@
+#include <stdlib>
+
+int escape(int cr, int ci) {
+  int zr = 0;
+  int zi = 0;
+  int i = 0;
+  while (i < 16) {
+    if (zr > 128 || zr < -128 || zi > 128 || zi < -128) {
+      return i;
+    }
+    int zr2 = zr * zr / 64;
+    int zi2 = zi * zi / 64;
+    if (zr2 + zi2 > 256) {
+      return i;
+    }
+    zi = zr * zi / 32 + ci;
+    zr = zr2 - zi2 + cr;
+    i++;
+  }
+  return i;
+}
+
+int main() {
+  setresolution(64, 64);
+  int y = 0;
+  while (y < 64) {
+    int x = 0;
+    while (x < 64) {
+      int i = escape(x * 3 - 144, y * 3 - 96);
+      if (i == 16) {
+        setcolor(0);
+      } else {
+        setcolor(i * 16);
+      }
+      setpixel(x, y);
+      x++;
+    }
+    y++;
+  }
+}

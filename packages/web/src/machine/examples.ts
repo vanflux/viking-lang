@@ -4,6 +4,7 @@ import fibonacci from '../../examples/fibonacci.vk?raw';
 import helloWorld from '../../examples/hello-world.asm?raw';
 import helloWorldVk from '../../examples/hello-world.vk?raw';
 import linkedList from '../../examples/linked-list.vk?raw';
+import mandelbrot from '../../examples/mandelbrot.vk?raw';
 import movingBlock from '../../examples/moving-block.asm?raw';
 import type { Language } from './build';
 
@@ -20,6 +21,7 @@ export const examples: Record<Language, Example[]> = {
   ],
   viking: [
     { name: 'Hello world', code: helloWorldVk },
+    { name: 'Mandelbrot (canvas)', code: mandelbrot },
     { name: 'Fibonacci', code: fibonacci },
     { name: 'Bubble sort', code: bubbleSort },
     { name: 'Linked list', code: linkedList },

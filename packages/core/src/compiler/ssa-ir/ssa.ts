@@ -71,6 +71,48 @@ export const BUILTINS: (NamedDoc & { label: string })[] = [
     description: 'Address of the console port that writes a character code.',
     example: 'consolewritec[0] = 65;',
   },
+  {
+    name: 'canvassetx',
+    label: 'canvas_setX',
+    signature: 'canvassetx[0] = x;',
+    description: 'Address of the canvas port that sets the current x (also the width for `canvasresize`).',
+    example: 'canvassetx[0] = 3;',
+  },
+  {
+    name: 'canvassety',
+    label: 'canvas_setY',
+    signature: 'canvassety[0] = y;',
+    description: 'Address of the canvas port that sets the current y (also the height for `canvasresize`).',
+    example: 'canvassety[0] = 5;',
+  },
+  {
+    name: 'canvasdrawpixel',
+    label: 'canvas_drawPixel',
+    signature: 'canvasdrawpixel[0] = 0;',
+    description: 'Address of the canvas port that paints the pixel at the current x and y with the current color.',
+    example: 'canvasdrawpixel[0] = 0;',
+  },
+  {
+    name: 'canvasclear',
+    label: 'canvas_clear',
+    signature: 'canvasclear[0] = 0;',
+    description: 'Address of the canvas port that clears the whole canvas.',
+    example: 'canvasclear[0] = 0;',
+  },
+  {
+    name: 'canvassetcolor',
+    label: 'canvas_setColor',
+    signature: 'canvassetcolor[0] = gray;',
+    description: 'Address of the canvas port that sets the drawing color, a gray level from 0 (black) to 255 (white).',
+    example: 'canvassetcolor[0] = 128;',
+  },
+  {
+    name: 'canvasresize',
+    label: 'canvas_resize',
+    signature: 'canvasresize[0] = 0;',
+    description: 'Address of the canvas port that resizes the canvas to the current x (width) and y (height), up to 256, and clears it.',
+    example: 'canvassetx[0] = 64;\ncanvassety[0] = 64;\ncanvasresize[0] = 0;',
+  },
 ];
 
 export class SSA {

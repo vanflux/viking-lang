@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest';
 import { build, type Language } from '../src/machine/build';
 import { examples } from '../src/machine/examples';
 import { createMachine } from '../src/machine/machine';
-import { forEachLinePixel } from '../src/machine/line';
 import { appendOutput, type OutputSegment } from '../src/machine/output';
 
 async function run(language: Language, code: string) {
@@ -37,6 +36,10 @@ describe('build', () => {
     expect((await run('viking', example('viking', 'Linked list'))).output).toBe('sum = 55\n');
   });
 
+  it('draws the mandelbrot example on a 64 x 64 canvas', async () => {
+    expect((await run('viking', example('viking', 'Mandelbrot (canvas)'))).pixels).toBe(4096);
+  }, 30000);
+
   it('maps symbols to assembly lines', () => {
     const { symbolLines, symbolTable } = build(createMachine(), 'asm', 'main\n\tldi r1, 1\nend\n\thcf');
     expect(symbolLines).toEqual({ main: 1, end: 3 });
@@ -57,19 +60,6 @@ describe('output', () => {
     expect(segments.map(({ kind, text }) => [kind, text])).toEqual([
       ['program', 'ab'],
       ['info', 'c'],
-    ]);
-  });
-});
-
-describe('forEachLinePixel', () => {
-  it('covers both ends of a diagonal', () => {
-    const pixels: number[][] = [];
-    forEachLinePixel(3, 3, 0, 0, (x, y) => pixels.push([x, y]));
-    expect(pixels).toEqual([
-      [3, 3],
-      [2, 2],
-      [1, 1],
-      [0, 0],
     ]);
   });
 });

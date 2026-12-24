@@ -20,7 +20,7 @@ export const LIBRARIES: Record<string, Library> = {
     source: PRELUDE,
     signature: '#include <stdlib>',
     description:
-      'Standard library: memory (`malloc`, `free`), output (`print`, `println`, `printf`) and strings (`strlen`, `strcmp`, `strcpy`, `strcat`, `strchr`, `strdup`). Reserves those names and `heapfree` and `heaptop`.',
+      'Standard library: memory (`malloc`, `free`), output (`print`, `println`, `printf`) and strings (`strlen`, `strcmp`, `strcpy`, `strcat`, `strchr`, `strdup`) and canvas (`setresolution`, `setcolor`, `setpixel`, `clearcanvas`). Reserves those names and `heapfree` and `heaptop`.',
     example: '#include <stdlib>',
     functions: [
       {
@@ -78,7 +78,8 @@ export const LIBRARIES: Record<string, Library> = {
         name: 'strcat',
         signature: 'char* strcat(char* dest, char* src)',
         description: 'Appends `src` to the end of `dest`, which must have room for both. Returns `dest`.',
-        example: '#include <stdlib>\n\nint main() {\n  char buffer[8];\n  strcpy(buffer, "ab");\n  strcat(buffer, "cd");\n  println(buffer);\n}',
+        example:
+          '#include <stdlib>\n\nint main() {\n  char buffer[8];\n  strcpy(buffer, "ab");\n  strcat(buffer, "cd");\n  println(buffer);\n}',
       },
       {
         name: 'strchr',
@@ -90,7 +91,32 @@ export const LIBRARIES: Record<string, Library> = {
         name: 'strdup',
         signature: 'char* strdup(char* string)',
         description: 'Copies the string into a new block from `malloc` and returns it, or 0 when the heap is full. Release it with `free`.',
-        example: '#include <stdlib>\n\nint main() {\n  char* copy = strdup("hello");\n  copy[0] = \'H\';\n  println(copy);\n  free(copy);\n}',
+        example:
+          '#include <stdlib>\n\nint main() {\n  char* copy = strdup("hello");\n  copy[0] = \'H\';\n  println(copy);\n  free(copy);\n}',
+      },
+      {
+        name: 'setresolution',
+        signature: 'int setresolution(int width, int height)',
+        description: 'Resizes the canvas to `width` x `height` pixels (1 to 256 each) and clears it. It starts at 16 x 16.',
+        example: '#include <stdlib>\n\nint main() {\n  setresolution(64, 64);\n}',
+      },
+      {
+        name: 'setcolor',
+        signature: 'int setcolor(int gray)',
+        description: 'Sets the color of the next pixels and lines: a gray level from 0 (black) to 255 (white).',
+        example: '#include <stdlib>\n\nint main() {\n  setcolor(128);\n  setpixel(2, 3);\n}',
+      },
+      {
+        name: 'setpixel',
+        signature: 'int setpixel(int x, int y)',
+        description: 'Paints the pixel at `x`, `y` with the current color. `0, 0` is the top left corner.',
+        example: '#include <stdlib>\n\nint main() {\n  setpixel(0, 0);\n}',
+      },
+      {
+        name: 'clearcanvas',
+        signature: 'int clearcanvas()',
+        description: 'Clears the whole canvas.',
+        example: '#include <stdlib>\n\nint main() {\n  clearcanvas();\n}',
       },
     ],
   },

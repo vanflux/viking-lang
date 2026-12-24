@@ -66,11 +66,9 @@ Pseudo operações ✔️:
     * `console_readi`: Lê um inteiro do input do usuário
   * Canvas (experimental, veja os [Exemplos](./examples/) para enteder melhor):
     * `canvas_clear`: Apaga/limpa o canvas
-    * `canvas_clearLine`: Apaga os pixels de uma linha (apaga uma linha)
     * `canvas_clearPixel`: Apaga um pixel
-    * `canvas_drawLine`: Desenha uma linha
     * `canvas_drawPixel`: Desenha um pixel
-    * `canvas_setP1`: Seta a primeira posição
-    * `canvas_setP2`: Seta a segunda posição
+    * `canvas_resize`: Muda a resolução para X por Y (até 256)
+    * `canvas_setColor`: Seta a cor dos próximos pixels, um tom de cinza de 0 (preto) a 255 (branco)
     * `canvas_setX`: Seta o eixo X
     * `canvas_setY`: Seta o eixo Y
