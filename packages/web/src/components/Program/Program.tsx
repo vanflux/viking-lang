@@ -105,6 +105,7 @@ export function Program(props: ProgramProps) {
       </div>
       <div className={panel.editor}>
         <Editor
+          key={view}
           path={documents[view].path}
           language={documents[view].language}
           theme={THEME}
