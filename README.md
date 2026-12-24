@@ -1,22 +1,22 @@
 # Viking Lang
 
-Core repository for viking _things_: assembler, compiler (WIP) and simulator/debugger.
+Monorepo for viking _things_. Viking is an architecture developed by [sjohann81](https://github.com/sjohann81/viking) for educational purposes.
 
-Viking is an architecture developed by [sjohann81](https://github.com/sjohann81/viking) for educational purposes, but I decided to extend this and re-implement the assembler and the [simulator](https://github.com/vanflux/viking-sim-web).
+| Package | Description |
+| --- | --- |
+| [@vanflux/viking-core](packages/core) | Assembler, disassembler, compiler (WIP) and simulator |
+| [@vanflux/viking-web](packages/web) | Web simulator, with assembly and viking-lang editors |
 
-The current goal is to build a simple compiler to generate assembly code from a C like language(viking-lang).
+## Development
 
-## Installation
-
-The package is available at [npm](https://www.npmjs.com/package/viking-lang). Is intented to be used in [viking-sim-web](https://github.com/vanflux/viking-sim-web), but, of course, you can use only the core.
+Requires Node 22.12 or newer.
 
 ```
-npm i viking-lang
+npm install
+npm run dev
+npm test
+npm run build
 ```
-
-## Usage
-
-It is not finished yet, assembler and simulator are usable at this point.
 
 ## License
 

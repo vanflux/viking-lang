@@ -1,170 +1,23 @@
 # AGENTS.md
 
-Guide for coding agents working in `viking-lang`. It covers the TypeScript toolchain for the **Viking** educational CPU
-architecture: assembler, disassembler, simulator, and a work-in-progress compiler for a small C-like language. The
-npm package `viking-lang` is used by [viking-sim-web](https://github.com/vanflux/viking-sim-web).
+npm workspaces monorepo. Read the guide of the package you are working on:
 
-## Commands
+- [packages/core/AGENTS.md](packages/core/AGENTS.md): `@vanflux/viking-core`, the assembler, disassembler, simulator and compiler
+- [packages/web/AGENTS.md](packages/web/AGENTS.md): `@vanflux/viking-web`, the React simulator (private, not published)
+
+## Commands (repository root)
 
 | Task | Command |
 | --- | --- |
 | Install | `npm ci` |
-| All tests (mocha + ts-node, ~1s) | `npm t` |
-| Tests in watch mode | `npm run test:watch` |
-| Run one test file | `npx mocha -r mocha-suppress-logs -r ts-node/register tests/integration/compiler/programs.test.ts` |
-| Type-check only | `npx tsc --noEmit` |
-| Build library to `dist/` | `npm run build` (plain `tsc`) |
-| Scratch playground | `npm start` (runs `src/entry.ts` with ts-node-dev; it compiles, assembles and simulates a hard-coded program) |
-| Regenerate the ANTLR parser | `npm run gen-parser` (needs Java; run it after editing `viking.g4`) |
-| Coverage | `npm run coverage` |
-| Format | `npm run format` (Prettier: 140 cols, 2 spaces, single quotes, `arrowParens: avoid`) |
+| Web dev server | `npm run dev` |
+| Core playground | `npm start` |
+| Test / type-check / build everything | `npm test` / `npm run typecheck` / `npm run build` |
+| One package only | add `-w @vanflux/viking-core` or `-w @vanflux/viking-web` |
+| Format | `npm run format` |
 
-`.nvmrc` pins Node 16, and CI uses Node 16. Newer Node versions also work, but they print a harmless
-`MODULE_TYPELESS_PACKAGE_JSON` warning during tests.
+## Conventions
 
-`webpack.config.js` exists for bundle analysis only. The published package is built with `tsc`.
-
-## Layout
-
-```
-src/
-  index.ts              public package exports
-  entry.ts              dev playground (excluded from tsconfig build)
-  common/               architecture model shared by every component
-    architectureManager.ts   getViking16Arch() / getViking32Arch(): registers + memory regions
-    instruction.ts, operand.ts
-    operations/basic/*  real ISA ops: encoding (opcode) + simulator semantics (executeR/executeI)
-    operations/pseudo/* pseudo-op declarations
-    operations/operationsManager.ts  registry, lookup by name/opcode
-  assembler/            3-pass assembler (parse+pseudo expansion+symbols → resolve symbols → encode)
-    pseudos/*           pseudo → basic instruction expansion (push, pop, ldi, mov, …)
-  disassembler/
-  simulator/            Simulation (event emitter), Memory, RegisterBank, memory-mapped IO devices
-    io/devices/         ConsoleDevice (readc/readi/writec/writei), CanvasDevice
-  compiler/             WIP compiler (see below); src/compiler/README.md walks through an example
-tests/
-  integration/assembler/   asm fixtures compared against the official Viking assembler's hex output
-  integration/compiler/    end-to-end compile → assemble → simulate, plus SSA text snapshots
-  fixtures/                programs + helpers (functions.ts: genAst, genSSA, compile, assemble, compileAndRun)
-```
-
-## Viking architecture essentials
-
-- 8 registers: `r0` (alias `at`), `r1`–`r4`, `r5` (`sr`), `r6` (`lr`), `r7` (`sp`). Words are 16 bits in the
-  default Viking16 architecture and 2 bytes wide, so the stack moves in steps of 2.
-- Memory regions (Viking16): code/data at `0x0000`, stack top at `0xdffe`, IO at `0xf000`.
-- IO ports are memory-mapped. `simulation.getPortsSymbolTable()` exposes them as symbols named
-  `<device>_<port>`, for example `console_writei`. Pass that table to the assembler with
-  `assembler.addExtraSymbolTable(...)` before assembling.
-- `hcf` stops the simulation and emits the `'run ended'` event.
-- **Unconditional jump idiom:** `bnz r7, label`. `sp` is never zero, so the branch is always taken.
-
-## Compiler pipeline (`src/compiler`)
-
-`Compiler.compile(source, { stdlib = true })` → `{ code: string }` (Viking assembly). Unless `stdlib: false`,
-the stdlib prelude (`stdlib/prelude.ts`) is prepended to the source. The stages are:
-
-1. **Lex/parse**: ANTLR4 (`antlr4ts`). The grammar is `lex-parser/viking.g4`. The files in `lex-parser/antlr/` are
-   **generated**: never hand-edit them; edit the grammar and run `npm run gen-parser`.
-2. **AST** (`ast-ir/`): `Ast` wraps parse-tree contexts into `AST*Statement` / `AST*Expression` classes.
-3. **SSA with block arguments** (`ssa-ir/`): `new SSA(ast)` builds `blocksPerFunction: Map<fnName, SSABlock[]>`.
-   - Variables are `base + version` (`c0`, `c1`). Temporaries use the base `_T`.
-   - A function's block 0 is its entry (`<fn>_0`), and its args are the function parameters.
-   - Block arguments are inferred lazily. When a block reads a variable that only exists in a predecessor
-     (`prev`), `SSABlock.getVar` adds a block argument. `registerArgsChangeHandler` then appends the matching param
-     to every branch already targeting that block. Branch instructions must be added with `addInstruction` so that
-     `setBlock` wires this up.
-   - Memory: `LOAD`/`STORE` (`SSALoadInstruction`/`SSAStoreInstruction`, operands are always variables),
-     `FRAMEADDR` (address of a stack array), and `SSASymbolValue` (`&label`, only ever the input of a move).
-     Memory is not SSA-versioned; program order keeps it correct.
-   - Arrays are plain ints holding an address. `x[i]` is the word at `x + 2*i` (computed as `i + i`, or folded
-     for a literal index). It works on stack arrays, global arrays and `malloc` pointers alike.
-   - Globals (`SSA.globals`) are collected before any function, so use before declaration works. Locals and
-     params shadow them. Every read is `&__g_name` + `LOAD`, every write is a `STORE`; a global array evaluates
-     to its address. The builtin name `heapstart` evaluates to `&__heap_start`.
-   - `SSA.toString()` output is snapshot-tested (`tests/integration/compiler/ssa-ir/*.test.ts`), so any
-     change to block or variable naming breaks those tests.
-4. **Register allocation** (`register-allocator/linear-scan.ts`): this is a simplified per-block linear scan. It
-   writes the result straight onto `SSAVariable.register` (`'r1'`–`'r4'`) or `SSAVariable.stackPos` (a byte offset,
-   multiple of 2). Branch targets inherit the allocations of the incoming params from the first predecessor
-   processed. A variable that is never used after its definition gets no allocation, and codegen skips
-   instructions whose destination has none.
-5. **Code generation** (`code-gen/codegen.ts`, `CodeGen implements ICodeGen`): walks the SSA and emits assembly text.
-
-### Code-gen conventions (must stay consistent with each other)
-
-- Allocatable registers: `r1`–`r4` (`registerCount = 4`). `r0` is scratch for immediates and address math.
-  `lr` is a second scratch (it is saved by the prologue): cycle temp in parallel moves, memory-to-memory move
-  temp, and spilled branch conditions. **Never keep a value in `r0` across a pseudo that takes a symbol or a large
-  literal** (`bez reg, label`, `ldw reg, sym`, …): those expand through `at` = `r0`.
-- Spilled operands are loaded by `withRegs`, which borrows a free `r1`–`r4` with `push`/`pop` around the
-  instruction.
-- **Return value** goes in `r1`. Functions return through a `<fn>_ret` label.
-- **Frame:** the prologue is `push lr; push sr; mov sr, sp; sub sp, <stackSize>; sub sr, 2`. A stack-allocated
-  variable at `stackPos p` lives at address `sr - p`. The epilogue restores `sp`, `sr` and `lr`, then does
-  `bnz r7, lr`. `stackSize = spillSize + 2 * arrayWords`. Stack arrays sit below the spill slots (so they never
-  overlap the stack-argument slots), and element 0 is the lowest address.
-- **Calls:** the caller saves `r1`–`r4` (skipping the destination register, all four if the result is unused),
-  places arguments, sets
-  `ldi lr, <post_call_label>`, jumps, then moves `r1` into the destination. Arguments allocated to registers are
-  passed in those registers. Arguments allocated to the stack are written *below* the caller's `sp`, at
-  `sp - (p + 6)`, which is exactly where the callee's `sr - p` will point after its prologue (6 = pushed
-  `lr` + pushed `sr` + the `sub sr, 2`).
-- **Argument passing** (block args and call args) goes through one `parallelMove` over `Location`s: `reg`,
-  `frame` (`sr - p`) and `out` (outgoing stack arg, `sp - (p + 6)`). It orders moves so no source is overwritten,
-  breaks cycles through `lr`, and loads constants last.
-- **Data section:** after all functions, codegen emits one data line per global (`__g_<name> w0 w1 …`) and
-  finally `__heap_start 0`. The heap starts there.
-- Program entry: the code starts with a jump to `main_0`. `main`'s epilogue writes `r1` to `console_writei` and runs
-  `hcf`, so **the value returned from `main` is the program's observable output**. Tests rely on this.
-- `CodeGen.generate` `console.log`s the SSA before and after allocation for debugging. Tests suppress the output
-  through `mocha-suppress-logs`.
-
-### Language support status
-
-Compiled end-to-end today (`int` is the only type):
-- functions with any number of `int` params (register- or stack-passed), recursion
-- `if`/`else`, `while`, `return`; any int works as a condition (`while (p) …`)
-- binary `+ - < >` (signed), unary `-`
-- local arrays: `int a[10];`, `int a[4] = [1, 2];`, `int a[] = [1, 2, 3];`. Elements without an initializer are **not** zeroed.
-- indexing `x[i]` and `x[i] = v` on any int holding an address; negative indexes work (`p[-1]`)
-- globals: `int g = 5;`, `int t[4] = [1, -2];` (zero-filled). Initializers must be constants.
-- stdlib prelude (`src/compiler/stdlib/prelude.ts`, written in viking-lang):
-  - `malloc(nWords)` returns a pointer, or 0 when the heap (capped below `0x8000`) is exhausted
-  - `free(p)` (`free(0)` is a no-op)
-  - first-fit free list with splitting and no coalescing. `p[-1]` holds the block size in words
-  - reserved names: `malloc`, `free`, `heapfree`, `heaptop`
-
-Not implemented yet (these throw):
-- strings (and array literals outside initializers)
-- `* / & |`, `==`/`!=`, `&&`/`||`, `break`/`continue`
-- non-constant global initializers
-- no output builtins (`printn` in `src/compiler/README.md` does not exist). Only `main`'s return value is
-  observable.
-
-Identifiers cannot contain `_` (lexer `ID` rule). The compiler relies on that: temporaries (`_T`) and labels
-(`__g_*`, `__heap_start`) can never clash with user names.
-
-## Testing workflow
-
-- Add compiler programs as fixtures in `tests/fixtures/c-programs/cProgramN.ts` (a function returning the source
-  string). Register them in `tests/integration/compiler/programs.test.ts` with the expected
-  `{ numbers: [<main's return value>], chars: [] }`. `compileAndRun` runs the real assembler and simulator, so this
-  is the main end-to-end check for codegen changes.
-- To debug a program, put it in `src/entry.ts` and run `npm start`. The playground prints the SSA, the allocated
-  SSA, the generated asm and the simulation output.
-- The assembler tests compare against hex produced by the official Viking assembler. Treat those expected strings as
-  ground truth; don't update them to match new output.
-- All tests should pass (25 today), and `npx tsc --noEmit` should be clean, before you finish a change. Every
-  program test also compiles the stdlib prelude, so a codegen regression often shows up in all of them at once.
-
-## Gotchas
-
-- Instruction encoding and simulator behaviour live together in each `common/operations/basic/*.ts` class. Adding
-  an op means implementing it there and registering it in `operationsManager.ts`. A new pseudo needs a declaration
-  in `common/operations/pseudo/` **and** an expander in `assembler/pseudos/`, exported via `getAllPseudos()`.
-- `push`/`pop` are pseudos (`sub sp, 2; stw r, sp` and the reverse). They move `sp`, which matters for the
-  stack-argument trick above.
-- `LinearScan` instances keep state (`processedSsaBlocks`, `busyStackPositions`). Use a fresh instance for each
-  compilation.
-- Some legacy comments in the simulator and IO devices are in Portuguese.
+- Do not add comments to the code.
+- There is a single `package-lock.json`, at the root. Core uses TypeScript 4 and web uses TypeScript 7; npm keeps both.
+- `.github/workflows/publish.yml` runs on `v*` tags and publishes only `@vanflux/viking-core`.

@@ -1,0 +1,44 @@
+.container {
+  flex: 1;
+  overflow: auto;
+  color: rgb(197, 192, 202);
+  font-family: Consolas, monaco, monospace;
+}
+
+.rows {
+  position: sticky;
+  top: 0;
+  width: max-content;
+}
+
+.row {
+  display: flex;
+  gap: 6px;
+  padding: 0 8px;
+  line-height: 19px;
+}
+
+.row > span:first-child {
+  width: 4ch;
+}
+
+.rowNumber {
+  color: rgb(92, 202, 92);
+}
+
+.columnNumber {
+  color: rgb(99, 94, 255);
+}
+
+.written {
+  animation: fade 1s linear forwards;
+}
+
+@keyframes fade {
+  from {
+    background-color: red;
+  }
+  to {
+    background-color: transparent;
+  }
+}

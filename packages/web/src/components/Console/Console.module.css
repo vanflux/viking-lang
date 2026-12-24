@@ -1,0 +1,65 @@
+.main {
+  display: flex;
+  flex: 1;
+  overflow: hidden;
+}
+
+.output {
+  flex: 1;
+  padding: 1px 5px;
+  border-right: 2px solid #3a3a3a;
+  overflow: auto;
+  font-family: Consolas, monaco, monospace;
+  font-size: 0.9em;
+  white-space: pre-wrap;
+  word-break: break-all;
+}
+
+.program {
+  color: inherit;
+}
+
+.info {
+  color: rgb(125, 152, 224);
+}
+
+.error {
+  color: rgb(230, 70, 70);
+}
+
+.inputBuffer {
+  display: flex;
+  flex-direction: column;
+  width: 200px;
+}
+
+.bytes {
+  flex: 1;
+  padding: 1px 5px;
+  overflow: auto;
+  font-family: Consolas, monaco, monospace;
+}
+
+.bottom {
+  display: flex;
+  gap: 5px;
+}
+
+.input {
+  flex: 1;
+  border: none;
+  color: rgb(230, 226, 235);
+  background-color: #ffffff40;
+}
+
+.waiting {
+  outline: 3px solid red;
+  outline-offset: -3px;
+  animation: blink 1s infinite;
+}
+
+@keyframes blink {
+  50% {
+    outline-color: transparent;
+  }
+}

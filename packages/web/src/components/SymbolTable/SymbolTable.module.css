@@ -1,0 +1,28 @@
+.content {
+  flex: 1;
+  overflow: auto;
+  font-family: Roboto, Helvetica, Arial, sans-serif;
+  line-height: 1.2;
+}
+
+.content table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.content td {
+  padding: 2px 5px;
+  border-bottom: 1px solid rgb(88, 88, 88);
+}
+
+.content button {
+  padding: 0;
+  border: none;
+  color: rgb(197, 192, 202);
+  background: none;
+  cursor: pointer;
+}
+
+.content button:hover {
+  color: rgb(109, 202, 96);
+}

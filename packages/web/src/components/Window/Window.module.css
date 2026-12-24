@@ -1,0 +1,32 @@
+.container {
+  border: rgb(22, 22, 22) 3px solid;
+  outline: rgb(117, 117, 117) 1px solid;
+  background-color: #1e1e1e;
+  border-radius: 4px;
+  overflow: auto;
+  resize: both;
+  display: flex;
+  flex-direction: column;
+  box-shadow: 0px 0px 10px rgba(0, 0, 0, 0.5);
+}
+
+.header {
+  height: 30px;
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  background-color: rgb(22, 22, 22);
+  color: rgb(207, 207, 207);
+  user-select: none;
+}
+
+.title,
+.description {
+  padding: 5px;
+}
+
+.content {
+  display: flex;
+  flex: 1;
+  overflow: hidden;
+}

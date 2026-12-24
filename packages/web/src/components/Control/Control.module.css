@@ -1,0 +1,53 @@
+.container {
+  margin-top: auto;
+  color: rgb(197, 192, 202);
+}
+
+.content {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  margin: 5px;
+}
+
+.action {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  width: 100%;
+  height: 27px;
+  padding-left: 45px;
+  border: none;
+  color: rgb(197, 192, 202);
+  background-color: #ffffff0c;
+  cursor: pointer;
+}
+
+.action:hover {
+  color: rgb(109, 202, 96);
+  background-color: #00000070;
+}
+
+.icon {
+  width: 24px;
+  height: 24px;
+  background-color: currentColor;
+  mask-repeat: no-repeat;
+  mask-position: center;
+  mask-size: contain;
+}
+
+.delay {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
+  width: 100%;
+  margin-top: 5px;
+}
+
+.delay input {
+  box-sizing: border-box;
+  width: 100%;
+}

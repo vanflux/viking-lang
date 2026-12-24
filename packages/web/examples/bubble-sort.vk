@@ -1,0 +1,24 @@
+int values[8] = [42, 7, -3, 19, 0, 88, 5, 23];
+
+int main() {
+  sort(values, 8);
+  return values[7];
+}
+
+int sort(int list, int n) {
+  int end = n - 1;
+  while (end > 0) {
+    int i = 0;
+    while (i < end) {
+      int a = list[i];
+      int b = list[i + 1];
+      if (a > b) {
+        list[i] = b;
+        list[i + 1] = a;
+      }
+      i = i + 1;
+    }
+    end = end - 1;
+  }
+  return 0;
+}

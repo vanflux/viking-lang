@@ -1,0 +1,27 @@
+int main() {
+  int head = 0;
+  int i = 1;
+  while (i < 11) {
+    head = push(head, i);
+    i = i + 1;
+  }
+  return sum(head);
+}
+
+int push(int head, int value) {
+  int node = malloc(2);
+  node[0] = value;
+  node[1] = head;
+  return node;
+}
+
+int sum(int node) {
+  int total = 0;
+  while (node) {
+    int next = node[1];
+    total = total + node[0];
+    free(node);
+    node = next;
+  }
+  return total;
+}

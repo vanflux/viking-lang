@@ -1,0 +1,17 @@
+.breakpoint {
+  margin-left: 5px;
+  margin-top: 2px;
+  max-width: 15px;
+  max-height: 15px;
+  background-color: red;
+  border-radius: 50%;
+  border: 1px solid black;
+}
+
+.currentLine {
+  background: rgba(255, 0, 0, 0.45);
+}
+
+.lineFlash {
+  background: rgba(238, 255, 0, 0.45);
+}

@@ -51,6 +51,12 @@ describe('Compiler errors', () => {
     expect(() => compile('int malloc(int n) { return 0; } int main() { return 0; }')).to.throw('defined twice');
   });
 
+  it('Reports syntax errors with the line of the user program', () => {
+    expect(() => compile('int main() {\n  return 1\n}')).to.throw('Syntax error at 3:1');
+    expect(() => compile('int main() { return 1; }\n)')).to.throw('Syntax error at 2:1');
+    expect(() => compile('int main() {\n  return 1 $ 2;\n}')).to.throw('Syntax error at 2:12');
+  });
+
   it('Compiles without the stdlib when asked', () => {
     const architecture = ArchitectureManager.getViking16Arch();
     const { code } = new Compiler(architecture, new CodeGen()).compile('int main() { return 1; }', { stdlib: false });

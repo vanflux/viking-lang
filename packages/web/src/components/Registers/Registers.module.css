@@ -1,0 +1,17 @@
+.container {
+  color: rgb(197, 192, 202);
+}
+
+.content {
+  margin: 2px 5px 0;
+  font-family: Consolas, monaco, monospace;
+}
+
+.pcRegister {
+  color: rgb(109, 202, 96);
+}
+
+.registerContainer {
+  display: flex;
+  justify-content: space-between;
+}

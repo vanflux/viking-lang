@@ -8,6 +8,10 @@ import { Instruction } from '../common';
 import { sleep } from '../common';
 
 const endSimulationCode = 0x0003;
+const maxStepsPerSlice = 256;
+const maxSliceMs = 16;
+
+const nextTask = () => new Promise<void>(resolve => setTimeout(resolve));
 
 export type BreakpointHandler = (simulation: Simulation, pc: number) => boolean;
 
@@ -129,13 +133,13 @@ export class Simulation extends EventEmitter {
     } catch (exc) {
       console.error(exc);
       this.emit('run error', exc);
-      return this.stop();
+      return this.halt();
     }
 
     if (code === endSimulationCode) {
       this.ended = true;
       this.emit('run ended');
-      return this.stop();
+      return this.halt();
     }
 
     try {
@@ -144,11 +148,11 @@ export class Simulation extends EventEmitter {
     } catch (exc) {
       console.error(exc);
       this.emit('run error', exc);
-      return this.stop();
+      return this.halt();
     }
 
     if (this.waitingIO) {
-      return this.stop();
+      return this.halt();
     }
 
     this.incrementPC(2);
@@ -156,7 +160,7 @@ export class Simulation extends EventEmitter {
 
     if (this.breakpointHandler(this, this.pc)) {
       this.emit('breakpoint', this.pc);
-      this.stop();
+      this.halt();
     }
   }
 
@@ -165,6 +169,7 @@ export class Simulation extends EventEmitter {
     try {
       let timePerBlock = 50;
       let toExecFloat = 0;
+      let lastYield = Date.now();
       runLoop: while (!this.stopping) {
         if (this.stepInterval > 0) {
           toExecFloat += timePerBlock / this.stepInterval;
@@ -182,7 +187,11 @@ export class Simulation extends EventEmitter {
             await sleep(timePerBlock);
           }
         } else {
-          this.step();
+          for (let i = 0; i < maxStepsPerSlice && !this.stopping; i++) this.step();
+          if (Date.now() - lastYield >= maxSliceMs) {
+            await nextTask();
+            lastYield = Date.now();
+          }
         }
       }
     } catch (error) {
@@ -191,6 +200,10 @@ export class Simulation extends EventEmitter {
     }
     this.running = false;
     this.stopping = false;
+  }
+
+  private halt() {
+    if (this.running && !this.stopping) this.stop();
   }
 
   stop() {

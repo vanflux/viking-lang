@@ -1,0 +1,32 @@
+.tab {
+  padding: 0 8px;
+  border: none;
+  border-bottom: 2px solid transparent;
+  color: rgb(140, 136, 145);
+  background: none;
+  cursor: pointer;
+}
+
+.tab:hover,
+.tab[aria-selected='true'] {
+  color: rgb(197, 192, 202);
+}
+
+.tab[aria-selected='true'] {
+  border-bottom-color: rgb(109, 202, 96);
+}
+
+.notice {
+  margin-right: 5px;
+  color: rgb(109, 202, 96);
+}
+
+.toolbar {
+  display: flex;
+  gap: 5px;
+  padding: 3px;
+}
+
+.lineFlash {
+  background: rgba(238, 255, 0, 0.45);
+}

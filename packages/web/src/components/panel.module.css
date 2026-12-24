@@ -1,0 +1,32 @@
+.panel {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  overflow: hidden;
+  color: rgb(197, 192, 202);
+}
+
+.title {
+  display: flex;
+  justify-content: space-between;
+  background-color: #ffffff15;
+  white-space: nowrap;
+  user-select: none;
+}
+
+.editor {
+  flex: 1;
+  min-height: 0;
+}
+
+.button {
+  border: 1px solid #3a3a3a;
+  color: rgb(197, 192, 202);
+  background-color: #1a1a1a;
+  cursor: pointer;
+}
+
+.button:hover {
+  color: rgb(109, 202, 96);
+}
