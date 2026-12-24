@@ -14,7 +14,7 @@ import {
   TermExprContext,
   UnaryExprContext,
 } from '../lex-parser';
-import { ASTNode, ASTProcessFunc } from './ast';
+import { ASTNode } from './ast';
 
 export interface ASTExpression extends ASTNode {}
 
@@ -22,71 +22,38 @@ const ESCAPES: Record<string, string> = { n: '\n', t: '\t', r: '\r', '0': '\0' }
 
 export class ASTVarReference implements ASTExpression {
   constructor(public text: string, public varName: string) {}
-  process<T>(func: ASTProcessFunc<T>, ctx?: T) {
-    func(this, ctx);
-  }
 }
 
 export class ASTNumberLiteralExpression implements ASTExpression {
   constructor(public text: string, public value: number) {}
-  process<T>(func: ASTProcessFunc<T>, ctx?: T) {
-    func(this, ctx);
-  }
 }
 
 export class ASTStringLiteralExpression implements ASTExpression {
   constructor(public text: string, public value: string) {}
-  process<T>(func: ASTProcessFunc<T>, ctx?: T) {
-    func(this, ctx);
-  }
 }
 
 export class ASTArrayLiteralExpression implements ASTExpression {
   constructor(public text: string, public expressions: ASTExpression[]) {}
-  process<T>(func: ASTProcessFunc<T>, ctx?: T) {
-    func(this, ctx);
-  }
 }
 
 export class ASTArrayAccessExpression implements ASTExpression {
   constructor(public text: string, public array: ASTExpression, public offset: ASTExpression) {}
-  process<T>(func: ASTProcessFunc<T>, ctx?: T) {
-    func(this, ctx);
-  }
 }
 
 export class ASTUnaryExpression implements ASTExpression {
   constructor(public text: string, public operation: string, public expression: ASTExpression) {}
-  process<T>(func: ASTProcessFunc<T>, ctx?: T) {
-    ctx = func(this, ctx);
-    this.expression.process(func, ctx);
-  }
 }
 
 export class ASTAssignExpression implements ASTExpression {
   constructor(public text: string, public target: ASTExpression, public expression: ASTExpression) {}
-  process<T>(func: ASTProcessFunc<T>, ctx?: T) {
-    ctx = func(this, ctx);
-    this.target.process(func, ctx);
-    this.expression.process(func, ctx);
-  }
 }
 
 export class ASTBinaryExpression implements ASTExpression {
   constructor(public text: string, public operation: string, public leftExpression: ASTExpression, public rightExpression: ASTExpression) {}
-  process<T>(func: ASTProcessFunc<T>, ctx?: T) {
-    ctx = func(this, ctx);
-    this.leftExpression.process(func, ctx);
-    this.rightExpression.process(func, ctx);
-  }
 }
 
 export class ASTCallExpression implements ASTExpression {
   constructor(public text: string, public funcName: string, public paramExpressions: ASTExpression[]) {}
-  process<T>(func: ASTProcessFunc<T>, ctx?: T) {
-    ctx = func(this, ctx);
-    this.paramExpressions.forEach(x => x.process(func, ctx));
-  }
 }
 
 export function expressionToAst(ctx: ParseTree): ASTExpression {

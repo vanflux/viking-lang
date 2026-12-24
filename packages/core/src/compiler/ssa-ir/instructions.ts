@@ -44,7 +44,7 @@ export class SSABranchNZInstruction extends SSABranchInstruction {
   }
 
   variables() {
-    return [...(this.input instanceof SSAVariable ? [this.input] : []), ...this.paramsTrue, ...this.paramsFalse];
+    return [this.input, ...this.paramsTrue, ...this.paramsFalse];
   }
 
   public toString(): string {

@@ -1,5 +1,5 @@
 import { ExternalStmtContext, StmtContext, VarDeclStmtContext } from '../lex-parser';
-import { ASTNode, ASTProcessFunc } from './ast';
+import { ASTNode } from './ast';
 import { ASTArrayLiteralExpression, ASTExpression, expressionToAst } from './expressions';
 
 export interface ASTStatement extends ASTNode {}
@@ -16,37 +16,18 @@ export class ASTIfStatement implements ASTStatement {
     public ifStatements: ASTStatement[],
     public elseStatements: ASTStatement[]
   ) {}
-  process<T>(func: ASTProcessFunc<T>, ctx?: T) {
-    ctx = func(this, ctx);
-    this.conditionExpression.process(func, ctx);
-    this.ifStatements.forEach(x => x.process(func, ctx));
-    this.elseStatements.forEach(x => x.process(func, ctx));
-  }
 }
 
 export class ASTWhileStatement implements ASTStatement {
   constructor(public text: string, public conditionExpression: ASTExpression, public statements: ASTStatement[]) {}
-  process<T>(func: ASTProcessFunc<T>, ctx?: T) {
-    ctx = func(this, ctx);
-    this.conditionExpression.process(func, ctx);
-    this.statements.forEach(x => x.process(func, ctx));
-  }
 }
 
 export class ASTExpressionStatement implements ASTStatement {
   constructor(public text: string, public expression: ASTExpression) {}
-  process<T>(func: ASTProcessFunc<T>, ctx?: T) {
-    ctx = func(this, ctx);
-    this.expression.process(func, ctx);
-  }
 }
 
 export class ASTVarDeclarationStatement implements ASTStatement {
   constructor(public text: string, public type: string, public id: string, public expression: ASTExpression) {}
-  process<T>(func: ASTProcessFunc<T>, ctx?: T) {
-    ctx = func(this, ctx);
-    this.expression.process(func, ctx);
-  }
 }
 
 export class ASTArrayDeclarationStatement implements ASTStatement {
@@ -58,18 +39,10 @@ export class ASTArrayDeclarationStatement implements ASTStatement {
     public size: number,
     public initExpressions: ASTExpression[]
   ) {}
-  process<T>(func: ASTProcessFunc<T>, ctx?: T) {
-    ctx = func(this, ctx);
-    this.initExpressions.forEach(x => x.process(func, ctx));
-  }
 }
 
 export class ASTReturnStatement implements ASTStatement {
   constructor(public text: string, public expression: ASTExpression) {}
-  process<T>(func: ASTProcessFunc<T>, ctx?: T) {
-    ctx = func(this, ctx);
-    this.expression.process(func, ctx);
-  }
 }
 
 export class ASTFunctionDeclarationStatement implements ASTStatement {
@@ -80,18 +53,6 @@ export class ASTFunctionDeclarationStatement implements ASTStatement {
     public args: ASTFunctionArgument[],
     public stmts: ASTStatement[]
   ) {}
-  process<T>(func: ASTProcessFunc<T>, ctx?: T) {
-    ctx = func(this, ctx);
-    this.stmts.forEach(x => x.process(func, ctx));
-  }
-}
-
-export class ASTExternalStatement implements ASTStatement {
-  constructor(public text: string, public expression: ASTExpression) {}
-  process<T>(func: ASTProcessFunc<T>, ctx?: T) {
-    ctx = func(this, ctx);
-    this.expression.process(func, ctx);
-  }
 }
 
 export function externalStmtToAst(ctx: ExternalStmtContext): ASTStatement[] {

@@ -135,36 +135,6 @@ export class SSA {
     const elementType = (type: string) => (isPointer(type) ? type.slice(0, -1) : 'int');
     const sizeOf = (type: string) => (type === 'char' ? 1 : 2);
 
-    const declareGlobal = (statement: ASTVarDeclarationStatement | ASTArrayDeclarationStatement) => {
-      if (this.globals.has(statement.id)) throw new Error(`Global "${statement.id}" is declared twice`);
-      if (statement instanceof ASTVarDeclarationStatement) {
-        const init = [constantValue(statement.expression, statement.id)];
-        this.globals.set(statement.id, { type: statement.type, isArray: false, dims: [], init });
-      } else {
-        const init = new Array(statement.size).fill(0);
-        statement.initExpressions.forEach((expression, i) => (init[i] = constantValue(expression, statement.id)));
-        this.globals.set(statement.id, { type: statement.type + '*', isArray: true, dims: statement.dims, init });
-      }
-    };
-
-    // Convert function to blocks
-    const genFunctionDeclBlocks = (functionDecl: ASTFunctionDeclarationStatement) => {
-      if (this.definedFunctions.has(functionDecl.id)) throw new Error(`Function "${functionDecl.id}" is defined twice`);
-      this.definedFunctions.add(functionDecl.id);
-      const args = functionDecl.args.map(x => new SSABlockArgument(new SSAVariable(x.id, 0, x.type)));
-      const existentBlocks = this.blocksPerFunction.get(functionDecl.id);
-      const ctx = new SSABlockGenerationContext(functionDecl.id, existentBlocks);
-      functionDecl.args.forEach(arg => ctx.types.set(arg.id, arg.type));
-      functionDecl.args.forEach(arg => ctx.dims.delete(arg.id));
-      if (!existentBlocks?.length) {
-        ctx.addBlock();
-      }
-      ctx.curBlock().setArgs(args);
-      this.blocksPerFunction.set(functionDecl.id, ctx.blocks);
-      genStatementsBlocks(ctx, functionDecl.stmts);
-      this.allBlocks.push(...ctx.blocks);
-    };
-
     // Convert statement list to blocks
     const genStatementsBlocks = (ctx: SSABlockGenerationContext, statements: ASTStatement[]) => {
       for (const statement of statements) {
@@ -398,18 +368,37 @@ export class SSA {
       }
     };
 
-    ast.externalStatements.forEach(externalStatement => {
-      if (externalStatement instanceof ASTVarDeclarationStatement || externalStatement instanceof ASTArrayDeclarationStatement) {
-        declareGlobal(externalStatement);
-      } else if (externalStatement instanceof ASTFunctionDeclarationStatement) {
-        this.functionTypes.set(externalStatement.id, externalStatement.type);
+    for (const statement of ast.externalStatements) {
+      if (statement instanceof ASTFunctionDeclarationStatement) {
+        this.functionTypes.set(statement.id, statement.type);
+      } else if (statement instanceof ASTVarDeclarationStatement || statement instanceof ASTArrayDeclarationStatement) {
+        if (this.globals.has(statement.id)) throw new Error(`Global "${statement.id}" is declared twice`);
+        if (statement instanceof ASTVarDeclarationStatement) {
+          const init = [constantValue(statement.expression, statement.id)];
+          this.globals.set(statement.id, { type: statement.type, isArray: false, dims: [], init });
+        } else {
+          const init = new Array(statement.size).fill(0);
+          statement.initExpressions.forEach((expression, i) => (init[i] = constantValue(expression, statement.id)));
+          this.globals.set(statement.id, { type: statement.type + '*', isArray: true, dims: statement.dims, init });
+        }
       }
-    });
-    ast.externalStatements.forEach(externalStatement => {
-      if (externalStatement instanceof ASTFunctionDeclarationStatement) {
-        genFunctionDeclBlocks(externalStatement);
+    }
+    for (const functionDecl of ast.externalStatements) {
+      if (!(functionDecl instanceof ASTFunctionDeclarationStatement)) continue;
+      if (this.definedFunctions.has(functionDecl.id)) throw new Error(`Function "${functionDecl.id}" is defined twice`);
+      this.definedFunctions.add(functionDecl.id);
+      const args = functionDecl.args.map(x => new SSABlockArgument(new SSAVariable(x.id, 0, x.type)));
+      const existentBlocks = this.blocksPerFunction.get(functionDecl.id);
+      const ctx = new SSABlockGenerationContext(functionDecl.id, existentBlocks);
+      functionDecl.args.forEach(arg => ctx.types.set(arg.id, arg.type));
+      if (!existentBlocks?.length) {
+        ctx.addBlock();
       }
-    });
+      ctx.curBlock().setArgs(args);
+      this.blocksPerFunction.set(functionDecl.id, ctx.blocks);
+      genStatementsBlocks(ctx, functionDecl.stmts);
+      this.allBlocks.push(...ctx.blocks);
+    }
   }
 
   toString() {

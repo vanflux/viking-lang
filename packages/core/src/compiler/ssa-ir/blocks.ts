@@ -51,28 +51,20 @@ export class SSABlock {
 
   public getVar(id: string, isNew: boolean, isTemp = false): SSAVariable {
     const variable = this.variables.find(x => x.base === id);
-    if (!variable) {
-      // Search variables on previous blocks
-      if (!isTemp && this.prev?.hasVar(id)) {
-        const variable = this.prev.getVar(id, false, isTemp);
-        if (variable) {
-          const newVariable = new SSAVariable(id, 0, 'int');
-          this.addArg(new SSABlockArgument(newVariable));
-          return newVariable;
-        }
-      }
-      const newVariable = new SSAVariable(id, 0, 'int');
+    if (variable && !isNew) return variable;
+    if (variable) {
+      const newVariable = variable.next();
       this.variables.unshift(newVariable);
       return newVariable;
-    } else {
-      if (isNew) {
-        const newVariable = variable.next();
-        this.variables.unshift(newVariable);
-        return newVariable;
-      } else {
-        return variable;
-      }
     }
+    const newVariable = new SSAVariable(id, 0, 'int');
+    if (!isTemp && this.prev?.hasVar(id)) {
+      this.prev.getVar(id, false);
+      this.addArg(new SSABlockArgument(newVariable));
+    } else {
+      this.variables.unshift(newVariable);
+    }
+    return newVariable;
   }
 
   public getTmp(isNew: boolean) {
