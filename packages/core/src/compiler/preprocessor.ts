@@ -19,7 +19,8 @@ export const LIBRARIES: Record<string, Library> = {
   stdlib: {
     source: PRELUDE,
     signature: '#include <stdlib>',
-    description: 'Standard library: `malloc` and `free`. Reserves the names `malloc`, `free`, `heapfree` and `heaptop`.',
+    description:
+      'Standard library: `malloc`, `free`, `print`, `println` and `printf`. Reserves those names and `heapfree` and `heaptop`.',
     example: '#include <stdlib>',
     functions: [
       {
@@ -34,6 +35,25 @@ export const LIBRARIES: Record<string, Library> = {
         signature: 'int free(int pointer)',
         description: 'Gives a block returned by `malloc` back to the heap. `free(0)` does nothing.',
         example: '#include <stdlib>\n\nint main() {\n  int p = malloc(3);\n  free(p);\n  return 0;\n}',
+      },
+      {
+        name: 'print',
+        signature: 'int print(int string)',
+        description: 'Writes a string to the console.',
+        example: '#include <stdlib>\n\nint main() {\n  print("hello ");\n  return 0;\n}',
+      },
+      {
+        name: 'println',
+        signature: 'int println(int string)',
+        description: 'Writes a string and a newline to the console.',
+        example: '#include <stdlib>\n\nint main() {\n  println("hello");\n  return 0;\n}',
+      },
+      {
+        name: 'printf',
+        signature: 'int printf(int format, int a, int b, int c, int d)',
+        description:
+          'Writes the format to the console, replacing each `%d` with the next argument as a number and each `%c` as a character. `%%` writes `%`. Takes up to 4 arguments.',
+        example: '#include <stdlib>\n\nint main() {\n  printf("%d + %d = %d\\n", 1, 2, 3);\n  return 0;\n}',
       },
     ],
   },

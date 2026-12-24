@@ -42,15 +42,18 @@ interface RegSpec {
 }
 
 const OUT_ARG_OFFSET = 6;
+const STRING_LABEL_PREFIX = '__s_';
 
 export class CodeGen implements ICodeGen {
   private code = '';
   private registerCount = 4;
   private allocatableRegs = new Array(this.registerCount).fill(0).map((_, i) => `r${i + 1}`);
   private spillSize = 0;
+  private strings: string[] = [];
 
   generate(astIr: Ast) {
     this.code = '';
+    this.strings = [];
     const ssaIr = new SSA(astIr);
     console.log('[SSA]');
     console.log(ssaIr.toString());
@@ -74,6 +77,9 @@ export class CodeGen implements ICodeGen {
     for (const [name, global] of ssaIr.globals) {
       this.code += `${GLOBAL_LABEL_PREFIX}${name} ${global.init.join(' ')}\n`;
     }
+    this.strings.forEach((text, i) => {
+      this.code += `${STRING_LABEL_PREFIX}${i} ${[...text].map(char => char.charCodeAt(0)).join(' ')} 0\n`;
+    });
     this.code += `${HEAP_START_LABEL} 0\n`;
 
     return this.code;
@@ -112,6 +118,12 @@ export class CodeGen implements ICodeGen {
           if (input instanceof SSALiteralNumberValue || input instanceof SSASymbolValue) {
             this.withRegs([{ variable: instruction.dest, load: false }], ([destReg]) => {
               this.emit(`ldi ${destReg}, ${input instanceof SSASymbolValue ? input.name : input.value}`, comment);
+            });
+          } else if (input instanceof SSALiteralStringValue) {
+            this.strings.push(input.value);
+            const label = `${STRING_LABEL_PREFIX}${this.strings.length - 1}`;
+            this.withRegs([{ variable: instruction.dest, load: false }], ([destReg]) => {
+              this.emit(`ldi ${destReg}, ${label}`, comment);
             });
           } else if (input instanceof SSAVariable) {
             this.withRegs([{ variable: instruction.dest, load: false }, { variable: input, save: false }], ([destReg, inputReg]) => {
@@ -189,14 +201,14 @@ export class CodeGen implements ICodeGen {
           }
           this.emit(`bnz r7, ${retBlockName}`, comment);
         } else if (instruction instanceof SSACallInstruction) {
-          if (instruction.func.args.length !== instruction.args.length) throw new Error('Wrong args count ' + comment);
+          if (instruction.args.length > instruction.func.args.length) throw new Error('Wrong args count ' + comment);
           const destReg = instruction.dest.register;
           const savedRegs = this.allocatableRegs.filter(reg => reg !== destReg);
           savedRegs.forEach(reg => this.emit(`push ${reg}`, comment));
 
           const moves: Move[] = [];
-          instruction.args.forEach((arg, i) => {
-            const param = instruction.func.args[i].variable;
+          instruction.func.args.forEach(({ variable: param }, i) => {
+            const arg = instruction.args[i] ?? new SSALiteralNumberValue(0, 'int');
             const dst: Location | undefined =
               param.register !== undefined
                 ? { kind: 'reg', reg: param.register }
@@ -297,7 +309,6 @@ export class CodeGen implements ICodeGen {
     if (value instanceof SSAVariable) return this.locationOf(value);
     if (value instanceof SSALiteralNumberValue) return { kind: 'const', value: value.value };
     if (value instanceof SSASymbolValue) return { kind: 'const', value: value.name };
-    if (value instanceof SSALiteralStringValue) throw new Error('Not implemented ' + instruction.toString());
     throw new Error('Unknown value ' + instruction.toString());
   }
 

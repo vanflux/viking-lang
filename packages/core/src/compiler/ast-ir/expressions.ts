@@ -155,7 +155,8 @@ export function expressionToAst(
       return expressionToAst(ctx.arrayExpr()!);
     } else {
       const text = ctx.STRING()!.text;
-      const value = text.slice(1, text.length - 1);
+      const escapes: Record<string, string> = { n: '\n', t: '\t', r: '\r', '0': '\0' };
+      const value = text.slice(1, text.length - 1).replace(/\\(.)/g, (_, char) => escapes[char] ?? char);
       return new ASTStringLiteralExpression(ctx.text, value);
     }
   } else if (ctx instanceof ArrayExprContext) {

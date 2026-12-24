@@ -58,4 +58,49 @@ int free(int p) {
   }
   return 0;
 }
+
+int print(int s) {
+  int i = 0;
+  while (s[i]) {
+    consolewritec[0] = s[i];
+    i = i + 1;
+  }
+  return 0;
+}
+
+int println(int s) {
+  print(s);
+  consolewritec[0] = 10;
+  return 0;
+}
+
+int printf(int format, int a, int b, int c, int d) {
+  int args[4] = [a, b, c, d];
+  int n = 0;
+  int i = 0;
+  while (format[i]) {
+    int ch = format[i];
+    if (ch - 37) {
+      consolewritec[0] = ch;
+    } else {
+      if (format[i + 1]) {
+        i = i + 1;
+      }
+      ch = format[i];
+      if (ch - 100) {
+        if (ch - 99) {
+          consolewritec[0] = ch;
+        } else {
+          consolewritec[0] = args[n];
+          n = n + 1;
+        }
+      } else {
+        consolewritei[0] = args[n];
+        n = n + 1;
+      }
+    }
+    i = i + 1;
+  }
+  return 0;
+}
 `;

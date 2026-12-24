@@ -83,7 +83,10 @@ tests/
      for a literal index). It works on stack arrays, global arrays and `malloc` pointers alike.
    - Globals (`SSA.globals`) are collected before any function, so use before declaration works. Locals and
      params shadow them. Every read is `&__g_name` + `LOAD`, every write is a `STORE`; a global array evaluates
-     to its address. The builtin name `heapstart` evaluates to `&__heap_start`.
+     to its address. The builtins (`BUILTINS` in `ssa.ts`) evaluate to the address of a label: `heapstart` →
+     `&__heap_start`, `consolewritei` → `&console_writei`, `consolewritec` → `&console_writec`.
+   - A string literal is an `SSALiteralStringValue`, always materialized into a move (like `SSASymbolValue`). The
+     AST already unescapes it: `\n`, `\t`, `\r` and `\0`; any other `\x` becomes `x`. SSA does not know where it lives.
    - `SSA.toString()` output is snapshot-tested (`tests/integration/compiler/ssa-ir/*.test.ts`), so any
      change to block or variable naming breaks those tests.
 4. **Register allocation** (`register-allocator/linear-scan.ts`): this is a simplified per-block linear scan. It
@@ -116,16 +119,18 @@ tests/
   `frame` (`sr - p`) and `out` (outgoing stack arg, `sp - (p + 6)`). It orders moves so no source is overwritten,
   breaks cycles through `lr`, and loads constants last.
 - **Data section:** after all functions, codegen emits one data line per global (`__g_<name> w0 w1 …`) and
-  finally `__heap_start 0`. The heap starts there.
+  one per string literal, numbered by codegen as it meets them (`__s_<n> c0 c1 … 0`: a 0-terminated word array whose
+  address the move loads), and finally `__heap_start 0`. The heap starts there.
 - Program entry: the code starts with a jump to `main_0`. `main`'s epilogue writes `r1` to `console_writei` and runs
-  `hcf`, so **the value returned from `main` is the program's observable output**. Tests rely on this.
+  `hcf`, so **the value returned from `main` is always the last number written to the console**. Tests rely on this.
 - `CodeGen.generate` `console.log`s the SSA before and after allocation for debugging. Tests suppress the output
   through `mocha-suppress-logs`.
 
 ### Language support status
 
 Compiled end-to-end today (`int` is the only type):
-- functions with any number of `int` params (register- or stack-passed), recursion
+- functions with any number of `int` params (register- or stack-passed), recursion. A call may pass fewer arguments than
+  the function has params: the missing trailing ones are 0. More arguments throw `Wrong args count`.
 - `if`/`else`, `while`, `return`; any int works as a condition (`while (p) …`)
 - binary `+ - < >` (signed), unary `-`
 - local arrays: `int a[10];`, `int a[4] = [1, 2];`, `int a[] = [1, 2, 3];`. Elements without an initializer are **not** zeroed.
@@ -135,14 +140,17 @@ Compiled end-to-end today (`int` is the only type):
   - `malloc(nWords)` returns a pointer, or 0 when the heap (capped below `0x8000`) is exhausted
   - `free(p)` (`free(0)` is a no-op)
   - first-fit free list with splitting and no coalescing. `p[-1]` holds the block size in words
-  - reserved names when included: `malloc`, `free`, `heapfree`, `heaptop`
+  - `print(s)` and `println(s)` write a string (`println` adds `\n`)
+  - `printf(format, a, b, c, d)`: `%d` writes the next argument as a number, `%c` as a character, `%%` writes `%`
+  - reserved names when included: `malloc`, `free`, `print`, `println`, `printf`, `heapfree`, `heaptop`
+- strings: `"..."` is the address of a 0-terminated word array, so `s[i]` reads a character code
+- console output: `consolewritei[0] = n` and `consolewritec[0] = c` write to the console ports
 
 Not implemented yet (these throw):
-- strings (and array literals outside initializers)
+- array literals outside initializers
 - `* / & |`, `==`/`!=`, `&&`/`||`, `break`/`continue`
 - non-constant global initializers
-- no output builtins (`printn` in `src/compiler/README.md` does not exist). Only `main`'s return value is
-  observable.
+- `printn` in `src/compiler/README.md` does not exist. Use `printf("%d", n)`.
 
 Identifiers cannot contain `_` (lexer `ID` rule). The compiler relies on that: temporaries (`_T`) and labels
 (`__g_*`, `__heap_start`) can never clash with user names.
@@ -157,7 +165,7 @@ Identifiers cannot contain `_` (lexer `ID` rule). The compiler relies on that: t
   SSA, the generated asm and the simulation output.
 - The assembler tests compare against hex produced by the official Viking assembler. Treat those expected strings as
   ground truth; don't update them to match new output.
-- All tests should pass (130 today), and `npx tsc --noEmit` should be clean, before you finish a change. Programs that use
+- All tests should pass (137 today), and `npx tsc --noEmit` should be clean, before you finish a change. Programs that use
   `malloc`/`free` must start with `#include <stdlib>`.
 
 ## Operations

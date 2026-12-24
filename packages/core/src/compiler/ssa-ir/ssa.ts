@@ -50,14 +50,27 @@ export interface SSAGlobal {
   init: number[];
 }
 
-export const HEAP_START_BUILTIN = 'heapstart';
-
-export const BUILTINS: NamedDoc[] = [
+export const BUILTINS: (NamedDoc & { label: string })[] = [
   {
-    name: HEAP_START_BUILTIN,
+    name: 'heapstart',
+    label: HEAP_START_LABEL,
     signature: 'heapstart',
     description: 'Address of the first free word after the program and its globals, where the heap begins.',
     example: 'int p = heapstart;\np[0] = 7;',
+  },
+  {
+    name: 'consolewritei',
+    label: 'console_writei',
+    signature: 'consolewritei[0] = number;',
+    description: 'Address of the console port that writes a number.',
+    example: 'consolewritei[0] = 42;',
+  },
+  {
+    name: 'consolewritec',
+    label: 'console_writec',
+    signature: 'consolewritec[0] = char;',
+    description: 'Address of the console port that writes a character code.',
+    example: 'consolewritec[0] = 65;',
   },
 ];
 
@@ -191,10 +204,10 @@ export class SSA {
       return offsetAddress(ctx, base, evalExpression(ctx, index));
     };
 
-    const resolveName = (ctx: SSABlockGenerationContext, name: string): 'local' | 'global' | 'heapstart' => {
+    const resolveName = (ctx: SSABlockGenerationContext, name: string): 'local' | 'global' | 'builtin' => {
       if (ctx.curBlock().hasVar(name)) return 'local';
       if (this.globals.has(name)) return 'global';
-      if (name === HEAP_START_BUILTIN) return 'heapstart';
+      if (BUILTINS.some(builtin => builtin.name === name)) return 'builtin';
       return 'local';
     };
 
@@ -204,7 +217,7 @@ export class SSA {
     const evalExpression = (ctx: SSABlockGenerationContext, expression: ASTExpression): SSAValue => {
       if (expression instanceof ASTVarReference) {
         const kind = resolveName(ctx, expression.varName);
-        if (kind === 'heapstart') return symbolAddress(ctx, HEAP_START_LABEL);
+        if (kind === 'builtin') return symbolAddress(ctx, BUILTINS.find(builtin => builtin.name === expression.varName)!.label);
         if (kind === 'global') {
           const address = symbolAddress(ctx, GLOBAL_LABEL_PREFIX + expression.varName);
           if (this.globals.get(expression.varName)!.isArray) return address;
@@ -216,7 +229,7 @@ export class SSA {
       } else if (expression instanceof ASTNumberLiteralExpression) {
         return new SSALiteralNumberValue(expression.value, 'int');
       } else if (expression instanceof ASTStringLiteralExpression) {
-        return new SSALiteralStringValue(expression.value);
+        return materialize(ctx, new SSALiteralStringValue(expression.value));
       } else if (expression instanceof ASTAssignExpression) {
         const name = expression.varRef.varName;
         const kind = resolveName(ctx, name);

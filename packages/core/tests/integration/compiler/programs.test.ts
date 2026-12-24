@@ -40,6 +40,43 @@ describe('Complete program tests', () => {
   });
 });
 
+describe('Strings and output', () => {
+  it('Stores a string literal as a 0-terminated word array', async () => {
+    const code = 'int main() { int s = "AB"; return s[0] + s[1] + s[2]; }';
+    expect(await compileAndRun(code)).to.deep.eq({ numbers: [131], chars: [] });
+  });
+
+  it('Passes missing trailing arguments as 0', async () => {
+    const code = 'int pick(int a, int b) { return a + b; } int main() { return pick(5); }';
+    expect(await compileAndRun(code)).to.deep.eq({ numbers: [5], chars: [] });
+  });
+
+  it('Writes to the console ports through the builtins', async () => {
+    const code = 'int main() { consolewritei[0] = 12; consolewritec[0] = 65; return 0; }';
+    expect(await compileAndRun(code)).to.deep.eq({ numbers: [12, 0], chars: ['A'] });
+  });
+
+  it('print writes a string and println adds a newline', async () => {
+    const code = '#include <stdlib>\nint main() { print("ab"); println("c"); return 0; }';
+    expect(await compileAndRun(code)).to.deep.eq({ numbers: [0], chars: ['a', 'b', 'c', '\n'] });
+  });
+
+  it('printf replaces %d and %c with the arguments', async () => {
+    const code = '#include <stdlib>\nint main() { printf("%d,%c,%d", 7, 66, -3); return 0; }';
+    expect(await compileAndRun(code)).to.deep.eq({ numbers: [7, -3, 0], chars: [',', 'B', ','] });
+  });
+
+  it('printf writes %% and a trailing % as %', async () => {
+    const code = '#include <stdlib>\nint main() { printf("1%%2%"); return 0; }';
+    expect(await compileAndRun(code)).to.deep.eq({ numbers: [0], chars: ['1', '%', '2', '%'] });
+  });
+
+  it('printf understands escapes in the format', async () => {
+    const code = '#include <stdlib>\nint main() { printf("a\\tb\\n"); return 0; }';
+    expect(await compileAndRun(code)).to.deep.eq({ numbers: [0], chars: ['a', '\t', 'b', '\n'] });
+  });
+});
+
 describe('Compiler errors', () => {
   it('Rejects non-constant global initializers', () => {
     expect(() => compile('int a = 1; int b = a; int main() { return b; }')).to.throw('Global initializer must be constant');

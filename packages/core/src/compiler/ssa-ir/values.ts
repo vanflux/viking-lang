@@ -35,10 +35,12 @@ export class SSALiteralNumberValue extends SSAValue {
 }
 
 export class SSALiteralStringValue extends SSAValue {
-  constructor(public value: string, ) {super('string')}
-  
+  constructor(public value: string) {
+    super('int');
+  }
+
   public toString(): string {
-    return `"${this.value}"`;
+    return JSON.stringify(this.value);
   }
 }
 
