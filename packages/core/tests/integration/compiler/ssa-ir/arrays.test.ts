@@ -36,13 +36,13 @@ _T11 = LOAD _T10
 _T12 = _T8 + _T11
 _T13 = &__g_g
 STORE _T13, _T12
-_T15 = &__heap_start
+_T15 = &$end
 _T14 = _T15
 RET _T14`;
     expect(ssaIr.toString()).to.be.eq(expectedSSA);
     expect([...ssaIr.globals.entries()]).to.deep.eq([
-      ['g', { isArray: false, sizeWords: 1, init: [3] }],
-      ['t', { isArray: true, sizeWords: 2, init: [4, 5] }],
+      ['g', { type: 'int', isArray: false, init: [3] }],
+      ['t', { type: 'int*', isArray: true, init: [4, 5] }],
     ]);
   });
 });

@@ -59,100 +59,88 @@ int free(int p) {
   return 0;
 }
 
-int print(int s) {
-  int i = 0;
-  while (s[i]) {
-    consolewritec[0] = s[i];
-    i = i + 1;
+int print(char* s) {
+  while (*s) {
+    consolewritec[0] = *s;
+    s++;
   }
   return 0;
 }
 
-int println(int s) {
+int println(char* s) {
   print(s);
-  consolewritec[0] = 10;
+  consolewritec[0] = '\\n';
   return 0;
 }
 
-int printf(int format, int a, int b, int c, int d) {
+int printf(char* format, int a, int b, int c, int d) {
   int args[4] = [a, b, c, d];
   int n = 0;
-  int i = 0;
-  while (format[i]) {
-    int ch = format[i];
-    if (ch - 37) {
-      consolewritec[0] = ch;
+  while (*format) {
+    if (*format != '%') {
+      consolewritec[0] = *format;
     } else {
-      if (format[i + 1]) {
-        i = i + 1;
+      if (format[1]) {
+        format++;
       }
-      ch = format[i];
-      if (ch - 100) {
-        if (ch - 99) {
-          consolewritec[0] = ch;
-        } else {
-          consolewritec[0] = args[n];
-          n = n + 1;
-        }
+      if (*format == 'd') {
+        consolewritei[0] = args[n++];
+      } else if (*format == 'c') {
+        consolewritec[0] = args[n++];
+      } else if (*format == 's') {
+        print(args[n++]);
       } else {
-        consolewritei[0] = args[n];
-        n = n + 1;
+        consolewritec[0] = *format;
       }
     }
-    i = i + 1;
+    format++;
   }
   return 0;
 }
 
-int strlen(int s) {
+int strlen(char* s) {
   int n = 0;
   while (s[n]) {
-    n = n + 1;
+    n++;
   }
   return n;
 }
 
-int strcmp(int a, int b) {
-  int i = 0;
-  while (a[i]) {
-    if (a[i] - b[i]) {
-      return a[i] - b[i];
-    }
-    i = i + 1;
+int strcmp(char* a, char* b) {
+  while (*a && *a == *b) {
+    a++;
+    b++;
   }
-  return -b[i];
+  return *a - *b;
 }
 
-int strcpy(int dest, int src) {
+char* strcpy(char* dest, char* src) {
   int i = 0;
   while (src[i]) {
     dest[i] = src[i];
-    i = i + 1;
+    i++;
   }
   dest[i] = 0;
   return dest;
 }
 
-int strcat(int dest, int src) {
-  int n = strlen(dest);
-  strcpy(dest + n + n, src);
+char* strcat(char* dest, char* src) {
+  strcpy(dest + strlen(dest), src);
   return dest;
 }
 
-int strchr(int s, int c) {
-  int i = 0;
-  while (s[i]) {
-    if (s[i] - c) {
-      i = i + 1;
-    } else {
-      return s + i + i;
+char* strchr(char* s, int c) {
+  while (*s) {
+    if (*s == c) {
+      return s;
     }
+    s++;
   }
   return 0;
 }
 
-int strdup(int s) {
-  int copy = malloc(strlen(s) + 1);
+char* strdup(char* s) {
+  char* copy = malloc((strlen(s) + 2) / 2);
   if (copy) {
     strcpy(copy, s);
   }

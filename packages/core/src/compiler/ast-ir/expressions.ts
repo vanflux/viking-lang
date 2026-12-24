@@ -1,4 +1,5 @@
-import { AddExprContext, ArrayAccessExprContext, ArrayExprContext, AssignExprContext, CallExprContext, ExprContext, NegExprContext, ParenExprContext, RelExprContext, StringExprContext, TermExprContext } from "../lex-parser";
+import { ParseTree } from "antlr4ts/tree/ParseTree";
+import { AddExprContext, AndExprContext, ArrayExprContext, AssignExprContext, EqExprContext, ExprContext, MulExprContext, OrExprContext, ParenExprContext, PostfixExprContext, RelExprContext, TermExprContext, UnaryExprContext } from "../lex-parser";
 import { ASTNode, ASTProcessFunc } from "./ast";
 
 export interface ASTExpression extends ASTNode {}
@@ -49,20 +50,10 @@ export class ASTUnaryExpression implements ASTExpression {
 }
 
 export class ASTAssignExpression implements ASTExpression {
-  constructor(public text: string, public varRef: ASTVarReference, public expression: ASTExpression) {}
+  constructor(public text: string, public target: ASTExpression, public expression: ASTExpression) {}
   process<T>(func: ASTProcessFunc<T>, ctx?: T) {
     ctx = func(this, ctx);
-    this.varRef.process(func, ctx);
-    this.expression.process(func, ctx);
-  }
-}
-
-export class ASTArrayAssignExpression implements ASTExpression {
-  constructor(public text: string, public array: ASTExpression, public offset: ASTExpression, public expression: ASTExpression) {}
-  process<T>(func: ASTProcessFunc<T>, ctx?: T) {
-    ctx = func(this, ctx);
-    this.array.process(func, ctx);
-    this.offset.process(func, ctx);
+    this.target.process(func, ctx);
     this.expression.process(func, ctx);
   }
 }
@@ -84,102 +75,67 @@ export class ASTCallExpression implements ASTExpression {
   }
 }
 
-export function expressionToAst(
-  ctx:
-    | ParenExprContext
-    | ExprContext
-    | NegExprContext
-    | AssignExprContext
-    | RelExprContext
-    | AddExprContext
-    | CallExprContext
-    | TermExprContext
-    | StringExprContext
-    | ArrayExprContext
-    | ArrayAccessExprContext
-): ASTExpression {
+export function expressionToAst(ctx: ParseTree): ASTExpression {
+  const one = new ASTNumberLiteralExpression('1', 1);
   if (ctx instanceof ParenExprContext) {
     return expressionToAst(ctx.expr());
   } else if (ctx instanceof ExprContext) {
-    if (ctx.assignExpr()) {
-      return expressionToAst(ctx.assignExpr()!);
-    } else {
-      return expressionToAst(ctx.parenExpr()!);
-    }
-  } else if (ctx instanceof NegExprContext) {
-    if (ctx.getChild(0).text !== '-') {
-      return expressionToAst(ctx.callExpr());
-    } else {
-      return new ASTUnaryExpression(ctx.text, '-', expressionToAst(ctx.callExpr()));
-    }
+    return expressionToAst(ctx.assignExpr());
   } else if (ctx instanceof AssignExprContext) {
-    if (ctx.relExpr()) {
-      return expressionToAst(ctx.relExpr()!);
-    } else if (ctx.termExpr()) {
-      const [offset, value] = ctx.expr();
-      return new ASTArrayAssignExpression(ctx.text, expressionToAst(ctx.termExpr()!), expressionToAst(offset), expressionToAst(value));
-    } else {
-      return new ASTAssignExpression(ctx.text, new ASTVarReference(ctx.getChild(0).text, ctx.getChild(0).text), expressionToAst(ctx.expr(0)));
-    }
-  } else if (ctx instanceof RelExprContext) {
-    if (!ctx.relExpr()) {
-      return expressionToAst(ctx.addExpr());
-    } else {
-      const operation = ctx.getChild(1).text === '<' ? '<' : '>';
-      return new ASTBinaryExpression(ctx.text, operation, expressionToAst(ctx.relExpr()!), expressionToAst(ctx.addExpr()));
-    }
-  } else if (ctx instanceof AddExprContext) {
-    if (!ctx.addExpr()) {
-      return expressionToAst(ctx.negExpr());
-    } else {
-      const operation = ctx.getChild(1).text === '+' ? '+' : '-';
-      return new ASTBinaryExpression(ctx.text, operation, expressionToAst(ctx.addExpr()!), expressionToAst(ctx.negExpr()));
-    }
-  } else if (ctx instanceof CallExprContext) {
-    if (ctx.stringExpr()) {
-      return expressionToAst(ctx.stringExpr()!);
-    } else {
-      return new ASTCallExpression(ctx.text, ctx.getChild(0).text, ctx.expr().map(expressionToAst));
-    }
+    if (ctx.orExpr()) return expressionToAst(ctx.orExpr()!);
+    const target = expressionToAst(ctx.unaryExpr()!);
+    const value = expressionToAst(ctx.assignExpr()!);
+    const operation = ctx.getChild(1).text;
+    if (operation === '=') return new ASTAssignExpression(ctx.text, target, value);
+    return new ASTAssignExpression(ctx.text, target, new ASTBinaryExpression(ctx.text, operation[0], target, value));
+  } else if (
+    ctx instanceof OrExprContext ||
+    ctx instanceof AndExprContext ||
+    ctx instanceof EqExprContext ||
+    ctx instanceof RelExprContext ||
+    ctx instanceof AddExprContext ||
+    ctx instanceof MulExprContext
+  ) {
+    if (ctx.childCount === 1) return expressionToAst(ctx.getChild(0));
+    return new ASTBinaryExpression(ctx.text, ctx.getChild(1).text, expressionToAst(ctx.getChild(0)), expressionToAst(ctx.getChild(2)));
+  } else if (ctx instanceof UnaryExprContext) {
+    if (ctx.postfixExpr()) return expressionToAst(ctx.postfixExpr()!);
+    const operation = ctx.getChild(0).text;
+    const value = expressionToAst(ctx.unaryExpr()!);
+    if (operation === '-') return new ASTUnaryExpression(ctx.text, '-', value);
+    if (operation === '*') return new ASTArrayAccessExpression(ctx.text, value, new ASTNumberLiteralExpression('0', 0));
+    return new ASTAssignExpression(ctx.text, value, new ASTBinaryExpression(ctx.text, operation[0], value, one));
+  } else if (ctx instanceof PostfixExprContext) {
+    if (ctx.termExpr()) return expressionToAst(ctx.termExpr()!);
+    const value = expressionToAst(ctx.postfixExpr()!);
+    if (ctx.expr()) return new ASTArrayAccessExpression(ctx.text, value, expressionToAst(ctx.expr()!));
+    const operation = ctx.getChild(1).text;
+    const assign = new ASTAssignExpression(ctx.text, value, new ASTBinaryExpression(ctx.text, operation[0], value, one));
+    return new ASTBinaryExpression(ctx.text, operation === '++' ? '-' : '+', assign, one);
   } else if (ctx instanceof TermExprContext) {
+    const text = ctx.text;
     if (ctx.parenExpr()) {
       return expressionToAst(ctx.parenExpr()!);
-    } else {
-      const text = ctx.text;
-      if (ctx.CHAR()) {
-        const inner = text.slice(1, text.length - 1);
-        const char = inner[0] === '\\' ? ESCAPES[inner[1]] ?? inner[1] : inner;
-        return new ASTNumberLiteralExpression(text, char.charCodeAt(0));
-      } else if (ctx.DIGITS()) {
-        const value = Number(ctx.DIGITS()!.text);
-        return new ASTNumberLiteralExpression(text, text[0] === '-' ? -value : value);
-      } else {
-        return new ASTVarReference(text, text);
-      }
-    }
-  } else if (ctx instanceof StringExprContext) {
-    if (ctx.arrayExpr()) {
+    } else if (ctx.arrayExpr()) {
       return expressionToAst(ctx.arrayExpr()!);
-    } else {
-      const text = ctx.STRING()!.text;
+    } else if (ctx.STRING()) {
       const value = text.slice(1, text.length - 1).replace(/\\(.)/g, (_, char) => ESCAPES[char] ?? char);
-      return new ASTStringLiteralExpression(ctx.text, value);
+      return new ASTStringLiteralExpression(text, value);
+    } else if (ctx.CHAR()) {
+      const inner = text.slice(1, text.length - 1);
+      const char = inner[0] === '\\' ? ESCAPES[inner[1]] ?? inner[1] : inner;
+      return new ASTNumberLiteralExpression(text, char.charCodeAt(0));
+    } else if (ctx.DIGITS()) {
+      return new ASTNumberLiteralExpression(text, Number(text));
+    } else if (text === 'true' || text === 'false') {
+      return new ASTNumberLiteralExpression(text, text === 'true' ? 1 : 0);
+    } else if (ctx.childCount > 1) {
+      return new ASTCallExpression(text, ctx.ID()!.text, ctx.expr().map(expressionToAst));
+    } else {
+      return new ASTVarReference(text, text);
     }
   } else if (ctx instanceof ArrayExprContext) {
-    if (ctx.arrayAccessExpr()) {
-      return expressionToAst(ctx.arrayAccessExpr()!);
-    } else {
-      const expressions = ctx.expr().map(expressionToAst);
-      return new ASTArrayLiteralExpression(ctx.text, expressions);
-    }
-  } else if (ctx instanceof ArrayAccessExprContext) {
-    if (!ctx.expr()) {
-      return expressionToAst(ctx.termExpr()!);
-    } else {
-      const array = expressionToAst(ctx.termExpr()!);
-      const offset = expressionToAst(ctx.expr()!);
-      return new ASTArrayAccessExpression(ctx.text, array, offset);
-    }
+    return new ASTArrayLiteralExpression(ctx.text, ctx.expr().map(expressionToAst));
   }
-  throw new Error('Unknown expression: ' + ctx);
+  throw new Error('Unknown expression: ' + ctx.text);
 }

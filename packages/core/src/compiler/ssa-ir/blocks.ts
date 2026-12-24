@@ -85,6 +85,8 @@ export class SSABlock {
 }
 
 export class SSABlockGenerationContext {
+  public types = new Map<string, string>();
+
   constructor(public name: string, public blocks: SSABlock[] = []) {}
 
   public curBlock() {

@@ -16,15 +16,7 @@ import {
   SSAStoreInstruction,
   SSAUnaryInstruction,
 } from '../ssa-ir/instructions';
-import {
-  GLOBAL_LABEL_PREFIX,
-  HEAP_START_LABEL,
-  SSALiteralNumberValue,
-  SSALiteralStringValue,
-  SSASymbolValue,
-  SSAValue,
-  SSAVariable,
-} from '../ssa-ir/values';
+import { GLOBAL_LABEL_PREFIX, SSALiteralNumberValue, SSALiteralStringValue, SSASymbolValue, SSAValue, SSAVariable } from '../ssa-ir/values';
 
 type Location = { kind: 'reg'; reg: string } | { kind: 'frame'; pos: number } | { kind: 'out'; pos: number };
 
@@ -74,13 +66,18 @@ export class CodeGen implements ICodeGen {
       this.genFunction(ssaIr, functionId, blocks);
     }
 
+    const packBytes = (bytes: number[]) => {
+      const words: number[] = [];
+      for (let i = 0; i < bytes.length; i += 2) words.push(((bytes[i] & 0xff) << 8) | ((bytes[i + 1] ?? 0) & 0xff));
+      return words;
+    };
     for (const [name, global] of ssaIr.globals) {
-      this.code += `${GLOBAL_LABEL_PREFIX}${name} ${global.init.join(' ')}\n`;
+      const words = global.type === 'char*' && global.isArray ? packBytes(global.init) : global.init;
+      this.code += `${GLOBAL_LABEL_PREFIX}${name} ${words.join(' ')}\n`;
     }
     this.strings.forEach((text, i) => {
-      this.code += `${STRING_LABEL_PREFIX}${i} ${[...text].map(char => char.charCodeAt(0)).join(' ')} 0\n`;
+      this.code += `${STRING_LABEL_PREFIX}${i} ${packBytes([...[...text].map(char => char.charCodeAt(0)), 0]).join(' ')}\n`;
     });
-    this.code += `${HEAP_START_LABEL} 0\n`;
 
     return this.code;
   }
@@ -126,9 +123,15 @@ export class CodeGen implements ICodeGen {
               this.emit(`ldi ${destReg}, ${label}`, comment);
             });
           } else if (input instanceof SSAVariable) {
-            this.withRegs([{ variable: instruction.dest, load: false }, { variable: input, save: false }], ([destReg, inputReg]) => {
-              if (destReg !== inputReg) this.emit(`mov ${destReg}, ${inputReg}`, comment);
-            });
+            this.withRegs(
+              [
+                { variable: instruction.dest, load: false },
+                { variable: input, save: false },
+              ],
+              ([destReg, inputReg]) => {
+                if (destReg !== inputReg) this.emit(`mov ${destReg}, ${inputReg}`, comment);
+              }
+            );
           } else {
             throw new Error('Not implemented ' + comment);
           }
@@ -142,18 +145,30 @@ export class CodeGen implements ICodeGen {
               this.emit(`ldi ${destReg}, ${-input.value}`, comment);
             });
           } else if (input instanceof SSAVariable) {
-            this.withRegs([{ variable: instruction.dest, load: false }, { variable: input, save: false }], ([destReg, inputReg]) => {
-              this.emit('ldi r0, 0', comment);
-              this.emit(`sub ${destReg}, r0, ${inputReg}`, comment);
-            });
+            this.withRegs(
+              [
+                { variable: instruction.dest, load: false },
+                { variable: input, save: false },
+              ],
+              ([destReg, inputReg]) => {
+                this.emit('ldi r0, 0', comment);
+                this.emit(`sub ${destReg}, r0, ${inputReg}`, comment);
+              }
+            );
           } else {
             throw new Error('Not implemented ' + comment);
           }
         } else if (instruction instanceof SSALoadInstruction) {
           this.assertAllocated(instruction.address, instruction);
-          this.withRegs([{ variable: instruction.dest, load: false }, { variable: instruction.address, save: false }], ([destReg, addrReg]) => {
-            this.emit(`ldw ${destReg}, ${addrReg}`, comment);
-          });
+          this.withRegs(
+            [
+              { variable: instruction.dest, load: false },
+              { variable: instruction.address, save: false },
+            ],
+            ([destReg, addrReg]) => {
+              this.emit(`${instruction.bytes === 1 ? 'ldb' : 'ldw'} ${destReg}, ${addrReg}`, comment);
+            }
+          );
         } else if (instruction instanceof SSAStoreInstruction) {
           this.assertAllocated(instruction.address, instruction);
           this.assertAllocated(instruction.value, instruction);
@@ -163,7 +178,7 @@ export class CodeGen implements ICodeGen {
               { variable: instruction.value, save: false },
             ],
             ([addrReg, valueReg]) => {
-              this.emit(`stw ${valueReg}, ${addrReg}`, comment);
+              this.emit(`${instruction.bytes === 1 ? 'stb' : 'stw'} ${valueReg}, ${addrReg}`, comment);
             }
           );
         } else if (instruction instanceof SSAFrameAddressInstruction) {
@@ -255,26 +270,59 @@ export class CodeGen implements ICodeGen {
       '-': ['sub', (x: number, y: number) => x - y, instruction.left, instruction.right],
       '<': ['slt', (x: number, y: number) => (x < y ? 1 : 0), instruction.left, instruction.right],
       '>': ['slt', (x: number, y: number) => (y < x ? 1 : 0), instruction.right, instruction.left],
+      '<u': ['sltu', (x: number, y: number) => ((x & 0xffff) < (y & 0xffff) ? 1 : 0), instruction.left, instruction.right],
+      '&': ['and', (x: number, y: number) => x & y, instruction.left, instruction.right],
+      '|': ['or', (x: number, y: number) => x | y, instruction.left, instruction.right],
+      '*': ['mul', (x: number, y: number) => x * y, instruction.left, instruction.right],
+      '/': ['div', (x: number, y: number) => Math.trunc(x / y), instruction.left, instruction.right],
     } as const;
     const op = ops[instruction.operation as keyof typeof ops];
     if (!op) throw new Error('Not implemented ' + comment);
     const [opName, opFn, left, right] = op;
     const dest = instruction.dest;
+    const emitOp = (d: string, l: string, r: string) => {
+      if (opName === 'mul' || opName === 'div') {
+        this.emit('push sr', comment);
+        this.emit(`${opName} ${d}, ${l}, ${r}`, comment);
+        this.emit('pop sr', comment);
+      } else {
+        this.emit(`${opName} ${d}, ${l}, ${r}`, comment);
+      }
+    };
 
     if (left instanceof SSAVariable && right instanceof SSAVariable) {
-      this.withRegs([{ variable: dest, load: false }, { variable: left, save: false }, { variable: right, save: false }], ([d, l, r]) => {
-        this.emit(`${opName} ${d}, ${l}, ${r}`, comment);
-      });
+      this.withRegs(
+        [
+          { variable: dest, load: false },
+          { variable: left, save: false },
+          { variable: right, save: false },
+        ],
+        ([d, l, r]) => {
+          emitOp(d, l, r);
+        }
+      );
     } else if (left instanceof SSAVariable && right instanceof SSALiteralNumberValue) {
-      this.withRegs([{ variable: dest, load: false }, { variable: left, save: false }], ([d, l]) => {
-        this.emit(`ldi r0, ${right.value}`, comment);
-        this.emit(`${opName} ${d}, ${l}, r0`, comment);
-      });
+      this.withRegs(
+        [
+          { variable: dest, load: false },
+          { variable: left, save: false },
+        ],
+        ([d, l]) => {
+          this.emit(`ldi r0, ${right.value}`, comment);
+          emitOp(d, l, 'r0');
+        }
+      );
     } else if (left instanceof SSALiteralNumberValue && right instanceof SSAVariable) {
-      this.withRegs([{ variable: dest, load: false }, { variable: right, save: false }], ([d, r]) => {
-        this.emit(`ldi r0, ${left.value}`, comment);
-        this.emit(`${opName} ${d}, r0, ${r}`, comment);
-      });
+      this.withRegs(
+        [
+          { variable: dest, load: false },
+          { variable: right, save: false },
+        ],
+        ([d, r]) => {
+          this.emit(`ldi r0, ${left.value}`, comment);
+          emitOp(d, 'r0', r);
+        }
+      );
     } else if (left instanceof SSALiteralNumberValue && right instanceof SSALiteralNumberValue) {
       this.withRegs([{ variable: dest, load: false }], ([d]) => {
         this.emit(`ldi ${d}, ${opFn(left.value, right.value)}`, comment);
@@ -385,7 +433,9 @@ export class CodeGen implements ICodeGen {
     let lrBusy = false;
 
     while (pending.length > 0) {
-      const index = pending.findIndex(m => !pending.some(other => other !== m && this.locKey(other.src as Location) === this.locKey(m.dst)));
+      const index = pending.findIndex(
+        m => !pending.some(other => other !== m && this.locKey(other.src as Location) === this.locKey(m.dst))
+      );
       if (index >= 0) {
         const [move] = pending.splice(index, 1);
         this.emitMove(move.src, move.dst, lrBusy, `[arg-rec] ${comment}`);

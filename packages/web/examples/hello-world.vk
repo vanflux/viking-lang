@@ -1,0 +1,6 @@
+#include <stdlib>
+
+int main() {
+  char* name = "world";
+  printf("Hello, %s!\n", name);
+}

@@ -12,17 +12,20 @@ import { RetStmtContext } from "./vikingParser";
 import { StmtBlockContext } from "./vikingParser";
 import { VarDeclStmtContext } from "./vikingParser";
 import { FnDeclStmtContext } from "./vikingParser";
+import { TypeContext } from "./vikingParser";
 import { ParenExprContext } from "./vikingParser";
 import { ExprContext } from "./vikingParser";
 import { AssignExprContext } from "./vikingParser";
+import { OrExprContext } from "./vikingParser";
+import { AndExprContext } from "./vikingParser";
+import { EqExprContext } from "./vikingParser";
 import { RelExprContext } from "./vikingParser";
 import { AddExprContext } from "./vikingParser";
-import { NegExprContext } from "./vikingParser";
-import { CallExprContext } from "./vikingParser";
-import { StringExprContext } from "./vikingParser";
-import { ArrayExprContext } from "./vikingParser";
-import { ArrayAccessExprContext } from "./vikingParser";
+import { MulExprContext } from "./vikingParser";
+import { UnaryExprContext } from "./vikingParser";
+import { PostfixExprContext } from "./vikingParser";
 import { TermExprContext } from "./vikingParser";
+import { ArrayExprContext } from "./vikingParser";
 
 
 /**
@@ -97,6 +100,13 @@ export interface vikingVisitor<Result> extends ParseTreeVisitor<Result> {
 	visitFnDeclStmt?: (ctx: FnDeclStmtContext) => Result;
 
 	/**
+	 * Visit a parse tree produced by `vikingParser.type`.
+	 * @param ctx the parse tree
+	 * @return the visitor result
+	 */
+	visitType?: (ctx: TypeContext) => Result;
+
+	/**
 	 * Visit a parse tree produced by `vikingParser.parenExpr`.
 	 * @param ctx the parse tree
 	 * @return the visitor result
@@ -118,6 +128,27 @@ export interface vikingVisitor<Result> extends ParseTreeVisitor<Result> {
 	visitAssignExpr?: (ctx: AssignExprContext) => Result;
 
 	/**
+	 * Visit a parse tree produced by `vikingParser.orExpr`.
+	 * @param ctx the parse tree
+	 * @return the visitor result
+	 */
+	visitOrExpr?: (ctx: OrExprContext) => Result;
+
+	/**
+	 * Visit a parse tree produced by `vikingParser.andExpr`.
+	 * @param ctx the parse tree
+	 * @return the visitor result
+	 */
+	visitAndExpr?: (ctx: AndExprContext) => Result;
+
+	/**
+	 * Visit a parse tree produced by `vikingParser.eqExpr`.
+	 * @param ctx the parse tree
+	 * @return the visitor result
+	 */
+	visitEqExpr?: (ctx: EqExprContext) => Result;
+
+	/**
 	 * Visit a parse tree produced by `vikingParser.relExpr`.
 	 * @param ctx the parse tree
 	 * @return the visitor result
@@ -132,39 +163,25 @@ export interface vikingVisitor<Result> extends ParseTreeVisitor<Result> {
 	visitAddExpr?: (ctx: AddExprContext) => Result;
 
 	/**
-	 * Visit a parse tree produced by `vikingParser.negExpr`.
+	 * Visit a parse tree produced by `vikingParser.mulExpr`.
 	 * @param ctx the parse tree
 	 * @return the visitor result
 	 */
-	visitNegExpr?: (ctx: NegExprContext) => Result;
+	visitMulExpr?: (ctx: MulExprContext) => Result;
 
 	/**
-	 * Visit a parse tree produced by `vikingParser.callExpr`.
+	 * Visit a parse tree produced by `vikingParser.unaryExpr`.
 	 * @param ctx the parse tree
 	 * @return the visitor result
 	 */
-	visitCallExpr?: (ctx: CallExprContext) => Result;
+	visitUnaryExpr?: (ctx: UnaryExprContext) => Result;
 
 	/**
-	 * Visit a parse tree produced by `vikingParser.stringExpr`.
+	 * Visit a parse tree produced by `vikingParser.postfixExpr`.
 	 * @param ctx the parse tree
 	 * @return the visitor result
 	 */
-	visitStringExpr?: (ctx: StringExprContext) => Result;
-
-	/**
-	 * Visit a parse tree produced by `vikingParser.arrayExpr`.
-	 * @param ctx the parse tree
-	 * @return the visitor result
-	 */
-	visitArrayExpr?: (ctx: ArrayExprContext) => Result;
-
-	/**
-	 * Visit a parse tree produced by `vikingParser.arrayAccessExpr`.
-	 * @param ctx the parse tree
-	 * @return the visitor result
-	 */
-	visitArrayAccessExpr?: (ctx: ArrayAccessExprContext) => Result;
+	visitPostfixExpr?: (ctx: PostfixExprContext) => Result;
 
 	/**
 	 * Visit a parse tree produced by `vikingParser.termExpr`.
@@ -172,5 +189,12 @@ export interface vikingVisitor<Result> extends ParseTreeVisitor<Result> {
 	 * @return the visitor result
 	 */
 	visitTermExpr?: (ctx: TermExprContext) => Result;
+
+	/**
+	 * Visit a parse tree produced by `vikingParser.arrayExpr`.
+	 * @param ctx the parse tree
+	 * @return the visitor result
+	 */
+	visitArrayExpr?: (ctx: ArrayExprContext) => Result;
 }
 

@@ -1,5 +1,5 @@
 export const GLOBAL_LABEL_PREFIX = '__g_';
-export const HEAP_START_LABEL = '__heap_start';
+export const HEAP_START_LABEL = '$end';
 
 
 export abstract class SSAValue {

@@ -31,6 +31,7 @@ describe('build', () => {
   });
 
   it('runs the viking-lang examples', async () => {
+    expect((await run('viking', example('viking', 'Hello world'))).output).toBe('Hello, world!\n');
     expect((await run('viking', example('viking', 'Fibonacci'))).output).toBe('fib(12) = 144\n');
     expect((await run('viking', example('viking', 'Bubble sort'))).output).toBe('-3 0 5 7 19 23 42 88 \n');
     expect((await run('viking', example('viking', 'Linked list'))).output).toBe('sum = 55\n');
@@ -39,7 +40,7 @@ describe('build', () => {
   it('maps symbols to assembly lines', () => {
     const { symbolLines, symbolTable } = build(createMachine(), 'asm', 'main\n\tldi r1, 1\nend\n\thcf');
     expect(symbolLines).toEqual({ main: 1, end: 3 });
-    expect(symbolTable).toEqual({ main: 0, end: 2 });
+    expect(symbolTable).toEqual({ main: 0, end: 2, $end: 4 });
   });
 
   it('builds every example', () => {

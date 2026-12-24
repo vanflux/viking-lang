@@ -12,17 +12,20 @@ import { RetStmtContext } from "./vikingParser";
 import { StmtBlockContext } from "./vikingParser";
 import { VarDeclStmtContext } from "./vikingParser";
 import { FnDeclStmtContext } from "./vikingParser";
+import { TypeContext } from "./vikingParser";
 import { ParenExprContext } from "./vikingParser";
 import { ExprContext } from "./vikingParser";
 import { AssignExprContext } from "./vikingParser";
+import { OrExprContext } from "./vikingParser";
+import { AndExprContext } from "./vikingParser";
+import { EqExprContext } from "./vikingParser";
 import { RelExprContext } from "./vikingParser";
 import { AddExprContext } from "./vikingParser";
-import { NegExprContext } from "./vikingParser";
-import { CallExprContext } from "./vikingParser";
-import { StringExprContext } from "./vikingParser";
-import { ArrayExprContext } from "./vikingParser";
-import { ArrayAccessExprContext } from "./vikingParser";
+import { MulExprContext } from "./vikingParser";
+import { UnaryExprContext } from "./vikingParser";
+import { PostfixExprContext } from "./vikingParser";
 import { TermExprContext } from "./vikingParser";
+import { ArrayExprContext } from "./vikingParser";
 
 
 /**
@@ -130,6 +133,17 @@ export interface vikingListener extends ParseTreeListener {
 	exitFnDeclStmt?: (ctx: FnDeclStmtContext) => void;
 
 	/**
+	 * Enter a parse tree produced by `vikingParser.type`.
+	 * @param ctx the parse tree
+	 */
+	enterType?: (ctx: TypeContext) => void;
+	/**
+	 * Exit a parse tree produced by `vikingParser.type`.
+	 * @param ctx the parse tree
+	 */
+	exitType?: (ctx: TypeContext) => void;
+
+	/**
 	 * Enter a parse tree produced by `vikingParser.parenExpr`.
 	 * @param ctx the parse tree
 	 */
@@ -163,6 +177,39 @@ export interface vikingListener extends ParseTreeListener {
 	exitAssignExpr?: (ctx: AssignExprContext) => void;
 
 	/**
+	 * Enter a parse tree produced by `vikingParser.orExpr`.
+	 * @param ctx the parse tree
+	 */
+	enterOrExpr?: (ctx: OrExprContext) => void;
+	/**
+	 * Exit a parse tree produced by `vikingParser.orExpr`.
+	 * @param ctx the parse tree
+	 */
+	exitOrExpr?: (ctx: OrExprContext) => void;
+
+	/**
+	 * Enter a parse tree produced by `vikingParser.andExpr`.
+	 * @param ctx the parse tree
+	 */
+	enterAndExpr?: (ctx: AndExprContext) => void;
+	/**
+	 * Exit a parse tree produced by `vikingParser.andExpr`.
+	 * @param ctx the parse tree
+	 */
+	exitAndExpr?: (ctx: AndExprContext) => void;
+
+	/**
+	 * Enter a parse tree produced by `vikingParser.eqExpr`.
+	 * @param ctx the parse tree
+	 */
+	enterEqExpr?: (ctx: EqExprContext) => void;
+	/**
+	 * Exit a parse tree produced by `vikingParser.eqExpr`.
+	 * @param ctx the parse tree
+	 */
+	exitEqExpr?: (ctx: EqExprContext) => void;
+
+	/**
 	 * Enter a parse tree produced by `vikingParser.relExpr`.
 	 * @param ctx the parse tree
 	 */
@@ -185,59 +232,37 @@ export interface vikingListener extends ParseTreeListener {
 	exitAddExpr?: (ctx: AddExprContext) => void;
 
 	/**
-	 * Enter a parse tree produced by `vikingParser.negExpr`.
+	 * Enter a parse tree produced by `vikingParser.mulExpr`.
 	 * @param ctx the parse tree
 	 */
-	enterNegExpr?: (ctx: NegExprContext) => void;
+	enterMulExpr?: (ctx: MulExprContext) => void;
 	/**
-	 * Exit a parse tree produced by `vikingParser.negExpr`.
+	 * Exit a parse tree produced by `vikingParser.mulExpr`.
 	 * @param ctx the parse tree
 	 */
-	exitNegExpr?: (ctx: NegExprContext) => void;
+	exitMulExpr?: (ctx: MulExprContext) => void;
 
 	/**
-	 * Enter a parse tree produced by `vikingParser.callExpr`.
+	 * Enter a parse tree produced by `vikingParser.unaryExpr`.
 	 * @param ctx the parse tree
 	 */
-	enterCallExpr?: (ctx: CallExprContext) => void;
+	enterUnaryExpr?: (ctx: UnaryExprContext) => void;
 	/**
-	 * Exit a parse tree produced by `vikingParser.callExpr`.
+	 * Exit a parse tree produced by `vikingParser.unaryExpr`.
 	 * @param ctx the parse tree
 	 */
-	exitCallExpr?: (ctx: CallExprContext) => void;
+	exitUnaryExpr?: (ctx: UnaryExprContext) => void;
 
 	/**
-	 * Enter a parse tree produced by `vikingParser.stringExpr`.
+	 * Enter a parse tree produced by `vikingParser.postfixExpr`.
 	 * @param ctx the parse tree
 	 */
-	enterStringExpr?: (ctx: StringExprContext) => void;
+	enterPostfixExpr?: (ctx: PostfixExprContext) => void;
 	/**
-	 * Exit a parse tree produced by `vikingParser.stringExpr`.
+	 * Exit a parse tree produced by `vikingParser.postfixExpr`.
 	 * @param ctx the parse tree
 	 */
-	exitStringExpr?: (ctx: StringExprContext) => void;
-
-	/**
-	 * Enter a parse tree produced by `vikingParser.arrayExpr`.
-	 * @param ctx the parse tree
-	 */
-	enterArrayExpr?: (ctx: ArrayExprContext) => void;
-	/**
-	 * Exit a parse tree produced by `vikingParser.arrayExpr`.
-	 * @param ctx the parse tree
-	 */
-	exitArrayExpr?: (ctx: ArrayExprContext) => void;
-
-	/**
-	 * Enter a parse tree produced by `vikingParser.arrayAccessExpr`.
-	 * @param ctx the parse tree
-	 */
-	enterArrayAccessExpr?: (ctx: ArrayAccessExprContext) => void;
-	/**
-	 * Exit a parse tree produced by `vikingParser.arrayAccessExpr`.
-	 * @param ctx the parse tree
-	 */
-	exitArrayAccessExpr?: (ctx: ArrayAccessExprContext) => void;
+	exitPostfixExpr?: (ctx: PostfixExprContext) => void;
 
 	/**
 	 * Enter a parse tree produced by `vikingParser.termExpr`.
@@ -249,5 +274,16 @@ export interface vikingListener extends ParseTreeListener {
 	 * @param ctx the parse tree
 	 */
 	exitTermExpr?: (ctx: TermExprContext) => void;
+
+	/**
+	 * Enter a parse tree produced by `vikingParser.arrayExpr`.
+	 * @param ctx the parse tree
+	 */
+	enterArrayExpr?: (ctx: ArrayExprContext) => void;
+	/**
+	 * Exit a parse tree produced by `vikingParser.arrayExpr`.
+	 * @param ctx the parse tree
+	 */
+	exitArrayExpr?: (ctx: ArrayExprContext) => void;
 }
 

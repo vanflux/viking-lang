@@ -115,26 +115,26 @@ export class SSACallInstruction extends SSAInstruction {
 }
 
 export class SSALoadInstruction extends SSAInstruction {
-  constructor(public dest: SSAVariable, public address: SSAVariable) {super()}
+  constructor(public dest: SSAVariable, public address: SSAVariable, public bytes: number) {super()}
 
   variables() {
     return [this.dest, this.address];
   }
 
   public toString(): string {
-    return `${this.dest.toString()} = LOAD ${this.address.toString()}`;
+    return `${this.dest.toString()} = LOAD${this.bytes === 1 ? '.B' : ''} ${this.address.toString()}`;
   }
 }
 
 export class SSAStoreInstruction extends SSAInstruction {
-  constructor(public address: SSAVariable, public value: SSAVariable) {super()}
+  constructor(public address: SSAVariable, public value: SSAVariable, public bytes: number) {super()}
 
   variables() {
     return [this.address, this.value];
   }
 
   public toString(): string {
-    return `STORE ${this.address.toString()}, ${this.value.toString()}`;
+    return `STORE${this.bytes === 1 ? '.B' : ''} ${this.address.toString()}, ${this.value.toString()}`;
   }
 }
 

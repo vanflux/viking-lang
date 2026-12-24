@@ -1,7 +1,6 @@
 import {
   Ast,
   ASTArrayAccessExpression,
-  ASTArrayAssignExpression,
   ASTArrayDeclarationStatement,
   ASTArrayLiteralExpression,
   ASTAssignExpression,
@@ -45,8 +44,8 @@ import {
 } from './values';
 
 export interface SSAGlobal {
+  type: string;
   isArray: boolean;
-  sizeWords: number;
   init: number[];
 }
 
@@ -80,6 +79,7 @@ export class SSA {
   public definedFunctions = new Set<string>();
   public arrayWordsPerFunction = new Map<string, number>();
   public globals = new Map<string, SSAGlobal>();
+  public functionTypes = new Map<string, string>();
 
   constructor(ast: Ast) {
     const constantValue = (expression: ASTExpression, name: string): number => {
@@ -88,14 +88,18 @@ export class SSA {
       throw new Error(`Global initializer must be constant ("${name}")`);
     };
 
+    const isPointer = (type: string) => type.endsWith('*');
+    const elementType = (type: string) => (isPointer(type) ? type.slice(0, -1) : 'int');
+    const sizeOf = (type: string) => (type === 'char' ? 1 : 2);
+
     const declareGlobal = (statement: ASTVarDeclarationStatement | ASTArrayDeclarationStatement) => {
       if (this.globals.has(statement.id)) throw new Error(`Global "${statement.id}" is declared twice`);
       if (statement instanceof ASTVarDeclarationStatement) {
-        this.globals.set(statement.id, { isArray: false, sizeWords: 1, init: [constantValue(statement.expression, statement.id)] });
+        this.globals.set(statement.id, { type: statement.type, isArray: false, init: [constantValue(statement.expression, statement.id)] });
       } else {
-        const init = new Array(statement.sizeWords).fill(0);
+        const init = new Array(statement.size).fill(0);
         statement.initExpressions.forEach((expression, i) => (init[i] = constantValue(expression, statement.id)));
-        this.globals.set(statement.id, { isArray: true, sizeWords: statement.sizeWords, init });
+        this.globals.set(statement.id, { type: statement.type + '*', isArray: true, init });
       }
     };
 
@@ -106,6 +110,7 @@ export class SSA {
       const args = functionDecl.args.map(x => new SSABlockArgument(new SSAVariable(x.id, 0, x.type)));
       const existentBlocks = this.blocksPerFunction.get(functionDecl.id);
       const ctx = new SSABlockGenerationContext(functionDecl.id, existentBlocks);
+      functionDecl.args.forEach(arg => ctx.types.set(arg.id, arg.type));
       if (!existentBlocks?.length) {
         ctx.addBlock();
       }
@@ -119,16 +124,20 @@ export class SSA {
     const genStatementsBlocks = (ctx: SSABlockGenerationContext, statements: ASTStatement[]) => {
       for (const statement of statements) {
         if (statement instanceof ASTVarDeclarationStatement) {
+          ctx.types.set(statement.id, statement.type);
           evalExpressionTo(ctx, statement.expression, ctx.curBlock().getVar(statement.id, true));
         } else if (statement instanceof ASTArrayDeclarationStatement) {
+          const size = sizeOf(statement.type);
+          const words = Math.ceil((statement.size * size) / 2);
           const offsetWords = this.arrayWordsPerFunction.get(ctx.name) ?? 0;
-          this.arrayWordsPerFunction.set(ctx.name, offsetWords + statement.sizeWords);
+          this.arrayWordsPerFunction.set(ctx.name, offsetWords + words);
+          ctx.types.set(statement.id, statement.type + '*');
           const base = ctx.curBlock().getVar(statement.id, true);
-          ctx.curBlock().addInstruction(new SSAFrameAddressInstruction(base, offsetWords, statement.sizeWords));
+          ctx.curBlock().addInstruction(new SSAFrameAddressInstruction(base, offsetWords, words));
           statement.initExpressions.forEach((expression, i) => {
             const value = materialize(ctx, evalExpression(ctx, expression));
-            const address = offsetAddress(ctx, base, new SSALiteralNumberValue(i, 'int'));
-            ctx.curBlock().addInstruction(new SSAStoreInstruction(address, value));
+            const address = offsetAddress(ctx, base, new SSALiteralNumberValue(i, 'int'), size);
+            ctx.curBlock().addInstruction(new SSAStoreInstruction(address, value, size));
           });
         } else if (statement instanceof ASTExpressionStatement) {
           evalExpression(ctx, statement.expression);
@@ -184,24 +193,50 @@ export class SSA {
       return tmp;
     };
 
-    const offsetAddress = (ctx: SSABlockGenerationContext, base: SSAVariable, index: SSAValue): SSAVariable => {
-      if (index instanceof SSALiteralNumberValue) {
-        if (index.value === 0) return base;
-        const address = ctx.curBlock().getTmp(true);
-        ctx.curBlock().addInstruction(new SSABinaryInstruction(address, base, new SSALiteralNumberValue(index.value * 2, 'int'), '+'));
-        return address;
-      }
-      const indexVar = materialize(ctx, index);
-      const byteOffset = ctx.curBlock().getTmp(true);
-      ctx.curBlock().addInstruction(new SSABinaryInstruction(byteOffset, indexVar, indexVar, '+'));
-      const address = ctx.curBlock().getTmp(true);
-      ctx.curBlock().addInstruction(new SSABinaryInstruction(address, base, byteOffset, '+'));
-      return address;
+    const binary = (ctx: SSABlockGenerationContext, left: SSAValue, right: SSAValue, operation: string) => {
+      const result = ctx.curBlock().getTmp(true);
+      ctx.curBlock().addInstruction(new SSABinaryInstruction(result, left, right, operation));
+      return result;
     };
 
-    const elementAddress = (ctx: SSABlockGenerationContext, array: ASTExpression, index: ASTExpression) => {
+    const scale = (ctx: SSABlockGenerationContext, value: SSAValue, size: number): SSAValue => {
+      if (size === 1) return value;
+      if (value instanceof SSALiteralNumberValue) return new SSALiteralNumberValue(value.value * 2, 'int');
+      const variable = materialize(ctx, value);
+      return binary(ctx, variable, variable, '+');
+    };
+
+    const offsetAddress = (ctx: SSABlockGenerationContext, base: SSAVariable, index: SSAValue, size: number): SSAVariable => {
+      if (index instanceof SSALiteralNumberValue && index.value === 0) return base;
+      return binary(ctx, base, scale(ctx, index, size), '+');
+    };
+
+    const elementAddress = (ctx: SSABlockGenerationContext, array: ASTExpression, index: ASTExpression, size: number) => {
       const base = materialize(ctx, evalExpression(ctx, array));
-      return offsetAddress(ctx, base, evalExpression(ctx, index));
+      return offsetAddress(ctx, base, evalExpression(ctx, index), size);
+    };
+
+    const typeOf = (ctx: SSABlockGenerationContext, expression: ASTExpression): string => {
+      if (expression instanceof ASTVarReference) {
+        const kind = resolveName(ctx, expression.varName);
+        if (kind === 'builtin') return 'int*';
+        if (kind === 'global') return this.globals.get(expression.varName)!.type;
+        return ctx.types.get(expression.varName) ?? 'int';
+      } else if (expression instanceof ASTStringLiteralExpression) {
+        return 'char*';
+      } else if (expression instanceof ASTAssignExpression) {
+        return typeOf(ctx, expression.target);
+      } else if (expression instanceof ASTArrayAccessExpression) {
+        return elementType(typeOf(ctx, expression.array));
+      } else if (expression instanceof ASTCallExpression) {
+        return this.functionTypes.get(expression.funcName) ?? 'int';
+      } else if (expression instanceof ASTBinaryExpression && (expression.operation === '+' || expression.operation === '-')) {
+        const leftType = typeOf(ctx, expression.leftExpression);
+        const rightType = typeOf(ctx, expression.rightExpression);
+        if (isPointer(leftType) && !isPointer(rightType)) return leftType;
+        if (isPointer(rightType) && !isPointer(leftType)) return rightType;
+      }
+      return 'int';
     };
 
     const resolveName = (ctx: SSABlockGenerationContext, name: string): 'local' | 'global' | 'builtin' => {
@@ -222,7 +257,7 @@ export class SSA {
           const address = symbolAddress(ctx, GLOBAL_LABEL_PREFIX + expression.varName);
           if (this.globals.get(expression.varName)!.isArray) return address;
           const value = ctx.curBlock().getTmp(true);
-          ctx.curBlock().addInstruction(new SSALoadInstruction(value, address));
+          ctx.curBlock().addInstruction(new SSALoadInstruction(value, address, 2));
           return value;
         }
         return ctx.curBlock().getVar(expression.varName, false);
@@ -231,13 +266,22 @@ export class SSA {
       } else if (expression instanceof ASTStringLiteralExpression) {
         return materialize(ctx, new SSALiteralStringValue(expression.value));
       } else if (expression instanceof ASTAssignExpression) {
-        const name = expression.varRef.varName;
+        const target = expression.target;
+        if (target instanceof ASTArrayAccessExpression) {
+          const size = sizeOf(elementType(typeOf(ctx, target.array)));
+          const address = elementAddress(ctx, target.array, target.offset, size);
+          const value = materialize(ctx, evalExpression(ctx, expression.expression));
+          ctx.curBlock().addInstruction(new SSAStoreInstruction(address, value, size));
+          return value;
+        }
+        if (!(target instanceof ASTVarReference)) throw new Error(`Cannot assign to "${target.text}"`);
+        const name = target.varName;
         const kind = resolveName(ctx, name);
         if (kind === 'global') {
           if (this.globals.get(name)!.isArray) throw new Error(`Cannot assign to global array "${name}"`);
           const value = materialize(ctx, evalExpression(ctx, expression.expression));
           const address = symbolAddress(ctx, GLOBAL_LABEL_PREFIX + name);
-          ctx.curBlock().addInstruction(new SSAStoreInstruction(address, value));
+          ctx.curBlock().addInstruction(new SSAStoreInstruction(address, value, 2));
           return value;
         }
         const value = evalExpression(ctx, expression.expression);
@@ -245,23 +289,38 @@ export class SSA {
         ctx.curBlock().addInstruction(new SSAMoveInstruction(dest, value));
         return dest;
       } else if (expression instanceof ASTArrayAccessExpression) {
-        const address = elementAddress(ctx, expression.array, expression.offset);
+        const size = sizeOf(elementType(typeOf(ctx, expression.array)));
+        const address = elementAddress(ctx, expression.array, expression.offset, size);
         const value = ctx.curBlock().getTmp(true);
-        ctx.curBlock().addInstruction(new SSALoadInstruction(value, address));
-        return value;
-      } else if (expression instanceof ASTArrayAssignExpression) {
-        const address = elementAddress(ctx, expression.array, expression.offset);
-        const value = materialize(ctx, evalExpression(ctx, expression.expression));
-        ctx.curBlock().addInstruction(new SSAStoreInstruction(address, value));
+        ctx.curBlock().addInstruction(new SSALoadInstruction(value, address, size));
         return value;
       } else if (expression instanceof ASTArrayLiteralExpression) {
         throw new Error('Array literals are only supported as array initializers');
       } else if (expression instanceof ASTBinaryExpression) {
-        const leftValue = evalExpression(ctx, expression.leftExpression);
-        const rightValue = evalExpression(ctx, expression.rightExpression);
-        const result = ctx.curBlock().getTmp(true);
-        ctx.curBlock().addInstruction(new SSABinaryInstruction(result, leftValue, rightValue, expression.operation));
-        return result;
+        const operation = expression.operation;
+        const leftType = typeOf(ctx, expression.leftExpression);
+        const rightType = typeOf(ctx, expression.rightExpression);
+        let left = evalExpression(ctx, expression.leftExpression);
+        let right = evalExpression(ctx, expression.rightExpression);
+        const zero = new SSALiteralNumberValue(0, 'int');
+        if (operation === '+' || operation === '-') {
+          if (isPointer(leftType) && !isPointer(rightType)) right = scale(ctx, right, sizeOf(elementType(leftType)));
+          if (isPointer(rightType) && !isPointer(leftType)) left = scale(ctx, left, sizeOf(elementType(rightType)));
+          const result = binary(ctx, left, right, operation);
+          if (operation === '-' && isPointer(leftType) && isPointer(rightType) && sizeOf(elementType(leftType)) > 1) {
+            return binary(ctx, result, new SSALiteralNumberValue(2, 'int'), '/');
+          }
+          return result;
+        } else if (operation === '==') {
+          return binary(ctx, binary(ctx, left, right, '-'), new SSALiteralNumberValue(1, 'int'), '<u');
+        } else if (operation === '!=') {
+          return binary(ctx, zero, binary(ctx, left, right, '-'), '<u');
+        } else if (operation === '&&') {
+          return binary(ctx, binary(ctx, zero, left, '<u'), binary(ctx, zero, right, '<u'), '&');
+        } else if (operation === '||') {
+          return binary(ctx, binary(ctx, zero, left, '<u'), binary(ctx, zero, right, '<u'), '|');
+        }
+        return binary(ctx, left, right, operation);
       } else if (expression instanceof ASTUnaryExpression) {
         const value = evalExpression(ctx, expression.expression);
         const result = ctx.curBlock().getTmp(true);
@@ -285,6 +344,8 @@ export class SSA {
     ast.externalStatements.forEach(externalStatement => {
       if (externalStatement instanceof ASTVarDeclarationStatement || externalStatement instanceof ASTArrayDeclarationStatement) {
         declareGlobal(externalStatement);
+      } else if (externalStatement instanceof ASTFunctionDeclarationStatement) {
+        this.functionTypes.set(externalStatement.id, externalStatement.type);
       }
     });
     ast.externalStatements.forEach(externalStatement => {

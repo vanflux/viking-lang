@@ -110,7 +110,7 @@ export function Program(props: ProgramProps) {
           language={documents[view].language}
           theme={THEME}
           value={view === 'compiled' ? compiledAssembly : sources[view]}
-          options={{ readOnly, automaticLayout: true, minimap: { enabled: false }, scrollBeyondLastLine: false }}
+          options={{ readOnly, automaticLayout: true, minimap: { enabled: false }, scrollBeyondLastLine: false, editContext: false }}
           beforeMount={monaco => setupMonaco(monaco, portSymbols)}
           onMount={(editor, monaco) => {
             editor.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyS, () => saveRef.current());

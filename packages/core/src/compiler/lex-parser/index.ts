@@ -7,16 +7,28 @@ export { vikingParser as Parser } from './antlr/vikingParser';
 export const KEYWORDS: NamedDoc[] = [
   {
     name: 'int',
-    signature: 'int name = value;\nint name[size];\nint name(int param, ...) { ... }',
-    description:
-      'Declares an integer variable, an array or a function. `int` is the only type; arrays and pointers are ints holding an address.',
-    example: 'int count = 0;\nint values[4] = [1, 2];\nint twice(int x) {\n  return x + x;\n}',
+    signature: 'int name = value;\nint name[size];\nint* pointer;\nint name(int param, ...) { ... }',
+    description: 'A 16-bit integer: a variable, an array, a pointer (`int*`) or the return type of a function.',
+    example: 'int count = 0;\nint values[4] = [1, 2];\nint* p = values;\nint twice(int x) {\n  return x * 2;\n}',
   },
   {
     name: 'char',
-    signature: "char name = 'a';\nchar name[size];\nchar name(char param, ...) { ... }",
-    description: 'Same as `int`: a word that holds a character code. `\'a\'` is the code of `a`, and `\'\\n\'`, `\'\\t\'`, `\'\\0\'`... work too.',
-    example: "char letter = 'a';\nchar upper = letter - 32;",
+    signature: "char name = 'a';\nchar name[size];\nchar* string = \"...\";",
+    description:
+      "A character. In arrays, strings and behind a `char*` it takes 1 byte; a `char` variable works like an `int`. `'a'` is the code of `a`, and `'\\n'`, `'\\t'`, `'\\0'`... work too.",
+    example: "char* message = \"hi\";\nchar buffer[8];\nchar upper = message[0] - 32;",
+  },
+  {
+    name: 'true',
+    signature: 'true',
+    description: 'The number 1.',
+    example: 'int done = true;',
+  },
+  {
+    name: 'false',
+    signature: 'false',
+    description: 'The number 0.',
+    example: 'int done = false;',
   },
   {
     name: 'if',
@@ -39,7 +51,7 @@ export const KEYWORDS: NamedDoc[] = [
   {
     name: 'return',
     signature: 'return value;',
-    description: 'Leaves the function with a value. The value returned from `main` is written to the console.',
-    example: 'int main() {\n  return 42;\n}',
+    description: 'Leaves the function with a value. The value returned from `main` is ignored.',
+    example: 'int twice(int x) {\n  return x * 2;\n}',
   },
 ];

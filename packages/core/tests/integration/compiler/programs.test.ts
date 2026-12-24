@@ -46,8 +46,8 @@ describe('Strings and output', () => {
     expect(await compileAndRun(code)).to.deep.eq({ numbers: [], chars: [] });
   });
 
-  it('Stores a string literal as a 0-terminated word array', async () => {
-    const code = '#include <stdlib>\nint main() { int s = "AB"; printf("%d", s[0] + s[1] + s[2]); }';
+  it('Stores a string literal as a 0-terminated byte array', async () => {
+    const code = '#include <stdlib>\nint main() { char* s = "AB"; printf("%d", s[0] + s[1] + s[2]); }';
     expect(await compileAndRun(code)).to.deep.eq({ numbers: [131], chars: [] });
   });
 
@@ -109,18 +109,18 @@ describe('String functions', () => {
   });
 
   it('strcpy copies the string and its ending 0', async () => {
-    const code = '#include <stdlib>\nint main() { int b[4] = [9, 9, 9, 9]; strcpy(b, "hi"); printf("%d", b[2]); print(b); }';
+    const code = '#include <stdlib>\nint main() { char b[4] = [9, 9, 9, 9]; strcpy(b, "hi"); printf("%d", b[2]); print(b); }';
     expect(await compileAndRun(code)).to.deep.eq({ numbers: [0], chars: ['h', 'i'] });
   });
 
   it('strcat appends to the end', async () => {
-    const code = '#include <stdlib>\nint main() { int b[8]; strcpy(b, "ab"); strcat(b, "cd"); printf("%d", strlen(b)); print(b); }';
+    const code = '#include <stdlib>\nint main() { char b[8]; strcpy(b, "ab"); strcat(b, "cd"); printf("%d", strlen(b)); print(b); }';
     expect(await compileAndRun(code)).to.deep.eq({ numbers: [4], chars: ['a', 'b', 'c', 'd'] });
   });
 
   it('strchr returns the address of the character', async () => {
-    const code = '#include <stdlib>\nint main() { int s = "hello"; printf("%d", strchr(s, 108) - s); }';
-    expect(await compileAndRun(code)).to.deep.eq({ numbers: [4], chars: [] });
+    const code = '#include <stdlib>\nint main() { char* s = "hello"; printf("%d", strchr(s, 108) - s); }';
+    expect(await compileAndRun(code)).to.deep.eq({ numbers: [2], chars: [] });
   });
 
   it('strchr returns 0 when the character is missing', async () => {
@@ -129,8 +129,87 @@ describe('String functions', () => {
   });
 
   it('strdup makes a separate copy', async () => {
-    const code = '#include <stdlib>\nint main() { int s = "ab"; int d = strdup(s); d[0] = 67; print(d); print(s); }';
+    const code = '#include <stdlib>\nint main() { char* s = "ab"; char* d = strdup(s); d[0] = 67; print(d); print(s); }';
     expect(await compileAndRun(code)).to.deep.eq({ numbers: [], chars: ['C', 'b', 'a', 'b'] });
+  });
+});
+
+describe('Operators', () => {
+  it('Multiplies and divides', async () => {
+    const code = '#include <stdlib>\nint main() { int a = 6; int b = -4; printf("%d %d %d %d", a * 7, 100 / a, b / 3, a * b); }';
+    expect(await compileAndRun(code)).to.deep.eq({ numbers: [42, 16, -1, -24], chars: [' ', ' ', ' '] });
+  });
+
+  it('Multiplies before adding', async () => {
+    const code = '#include <stdlib>\nint main() { int a = 2; printf("%d %d", 1 + a * 3, (1 + a) * 3); }';
+    expect(await compileAndRun(code)).to.deep.eq({ numbers: [7, 9], chars: [' '] });
+  });
+
+  it('== and != give 1 or 0', async () => {
+    const code = '#include <stdlib>\nint main() { int a = 3; printf("%d %d %d %d", a == 3, a == 4, a != 3, a != 4); }';
+    expect(await compileAndRun(code)).to.deep.eq({ numbers: [1, 0, 0, 1], chars: [' ', ' ', ' '] });
+  });
+
+  it('&& and || give 1 or 0', async () => {
+    const code = '#include <stdlib>\nint main() { int t = 5; int f = 0; printf("%d %d %d %d", t && t, t && f, f || f, f || t); }';
+    expect(await compileAndRun(code)).to.deep.eq({ numbers: [1, 0, 0, 1], chars: [' ', ' ', ' '] });
+  });
+
+  it('&& binds tighter than ||', async () => {
+    const code = '#include <stdlib>\nint main() { int i = 0; while (i < 10 && i * i < 20 || i == 0) i++; printf("%d", i); }';
+    expect(await compileAndRun(code)).to.deep.eq({ numbers: [5], chars: [] });
+  });
+
+  it('true is 1 and false is 0', async () => {
+    const code = '#include <stdlib>\nint main() { printf("%d %d", true, false); }';
+    expect(await compileAndRun(code)).to.deep.eq({ numbers: [1, 0], chars: [' '] });
+  });
+
+  it('++ and -- work before and after the variable', async () => {
+    const code = '#include <stdlib>\nint main() { int a = 5; a++; ++a; int b = a++; int c = --a; a--; printf("%d %d %d", a, b, c); }';
+    expect(await compileAndRun(code)).to.deep.eq({ numbers: [6, 7, 7], chars: [' ', ' '] });
+  });
+
+  it('The heap starts after the routines that * and / use', async () => {
+    const code = '#include <stdlib>\nint main() { int* p = malloc(200); int i = 0; while (i < 200) { p[i] = 0; i++; } int a = 100; printf("%d", a / 7); }';
+    expect(await compileAndRun(code)).to.deep.eq({ numbers: [14], chars: [] });
+  });
+
+  it('+=, -=, *= and /= update the variable', async () => {
+    const code = '#include <stdlib>\nint main() { int a = 5; a += 3; a -= 1; a *= 4; a /= 2; printf("%d", a); }';
+    expect(await compileAndRun(code)).to.deep.eq({ numbers: [14], chars: [] });
+  });
+});
+
+describe('Pointers and strings', () => {
+  it('char* strings print with %s', async () => {
+    const code = '#include <stdlib>\nint main() { char* s = "hi"; printf("%s=%d %c", s, strlen(s), s[1]); }';
+    expect(await compileAndRun(code)).to.deep.eq({ numbers: [2], chars: ['h', 'i', '=', ' ', 'i'] });
+  });
+
+  it('char arrays use 1 byte per element', async () => {
+    const code = '#include <stdlib>\nint main() { char b[3] = [\'o\', \'k\', 0]; int t[2] = [1, 2]; printf("%s %d", b, t[1]); }';
+    expect(await compileAndRun(code)).to.deep.eq({ numbers: [2], chars: ['o', 'k', ' '] });
+  });
+
+  it('Global char arrays are byte arrays', async () => {
+    const code = '#include <stdlib>\nchar g[4] = [\'a\', \'b\', \'c\']; int main() { printf("%s %d", g, g[3]); }';
+    expect(await compileAndRun(code)).to.deep.eq({ numbers: [0], chars: ['a', 'b', 'c', ' '] });
+  });
+
+  it('* reads and writes through a pointer', async () => {
+    const code = '#include <stdlib>\nint main() { int t[3] = [10, 20, 30]; int* p = t; p++; *p += 5; printf("%d %d %d", *p, t[1], *(p + 1)); }';
+    expect(await compileAndRun(code)).to.deep.eq({ numbers: [25, 25, 30], chars: [' ', ' '] });
+  });
+
+  it('Subtracting pointers counts elements', async () => {
+    const code = '#include <stdlib>\nint* skip(int* p) { return p + 2; } int main() { int t[4] = [1, 2, 3, 4]; int* q = skip(t); printf("%d %d", *q, q - t); }';
+    expect(await compileAndRun(code)).to.deep.eq({ numbers: [3, 2], chars: [' '] });
+  });
+
+  it('Accepts the empty string', async () => {
+    const code = '#include <stdlib>\nint main() { char* s = ""; printf("[%s]%d", s, strlen(s)); }';
+    expect(await compileAndRun(code)).to.deep.eq({ numbers: [0], chars: ['[', ']'] });
   });
 });
 

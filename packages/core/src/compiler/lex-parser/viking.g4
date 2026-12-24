@@ -39,12 +39,16 @@ stmtBlock
    ;
 
 varDeclStmt
-   : TYPE ID '=' expr ';'
-   | TYPE ID '[' DIGITS? ']' ('=' arrayExpr)? ';'
+   : type ID '=' expr ';'
+   | type ID '[' DIGITS? ']' ('=' arrayExpr)? ';'
    ;
 
 fnDeclStmt
-   : TYPE ID '(' (TYPE ID (',' TYPE ID)*)? ')' stmt
+   : type ID '(' (type ID (',' type ID)*)? ')' stmt
+   ;
+
+type
+   : TYPE '*'*
    ;
 
 // Expressions
@@ -55,56 +59,68 @@ parenExpr
 
 expr
    : assignExpr
-   | parenExpr
    ;
 
 assignExpr
+   : orExpr
+   | unaryExpr ('=' | '+=' | '-=' | '*=' | '/=') assignExpr
+   ;
+
+orExpr
+   : andExpr
+   | orExpr '||' andExpr
+   ;
+
+andExpr
+   : eqExpr
+   | andExpr '&&' eqExpr
+   ;
+
+eqExpr
    : relExpr
-   | ID '=' expr
-   | termExpr '[' expr ']' '=' expr
+   | eqExpr ('==' | '!=') relExpr
    ;
 
 relExpr
    : addExpr
-   | relExpr ('<'|'>') addExpr
+   | relExpr ('<' | '>') addExpr
    ;
 
 addExpr
-   : negExpr
-   | addExpr ('+'|'-') negExpr
+   : mulExpr
+   | addExpr ('+' | '-') mulExpr
    ;
 
-negExpr
-   : callExpr
-   | '-' callExpr
+mulExpr
+   : unaryExpr
+   | mulExpr ('*' | '/') unaryExpr
    ;
 
-callExpr
-   : stringExpr
-   | ID '(' (expr (',' expr)*)? ')'
+unaryExpr
+   : postfixExpr
+   | ('-' | '*' | '++' | '--') unaryExpr
    ;
 
-stringExpr
-   : STRING
+postfixExpr
+   : termExpr
+   | postfixExpr '[' expr ']'
+   | postfixExpr ('++' | '--')
+   ;
+
+termExpr
+   : ID '(' (expr (',' expr)*)? ')'
+   | ID
+   | DIGITS
+   | CHAR
+   | STRING
+   | 'true'
+   | 'false'
    | arrayExpr
+   | parenExpr
    ;
 
 arrayExpr
    : '[' expr (',' expr)* ']'
-   | arrayAccessExpr
-   ;
-
-arrayAccessExpr
-   : termExpr '[' expr ']'
-   | termExpr
-   ;
-
-termExpr
-   : ID
-   | DIGITS
-   | '-' DIGITS
-   | CHAR
-   | parenExpr
    ;
 
 // Tokens
@@ -125,7 +141,7 @@ CHAR_CHAR
    ;
 
 STRING
-   : '"' STRING_CHAR+ '"'
+   : '"' STRING_CHAR* '"'
    ;
 
 fragment

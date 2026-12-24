@@ -128,6 +128,7 @@ export class Assembler {
         .find(x => routines.hasOwnProperty(x) && this.symbolTable[x] == null && this.extraSymbolTable[x] == null);
       if (missingRoutine) sources.push(routines[missingRoutine].split('\n'));
     }
+    this.symbolTable['$end'] = pc;
   }
 
   // Substitute symbols with their values

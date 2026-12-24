@@ -50,7 +50,7 @@ export class ASTVarDeclarationStatement implements ASTStatement {
 }
 
 export class ASTArrayDeclarationStatement implements ASTStatement {
-  constructor(public text: string, public type: string, public id: string, public sizeWords: number, public initExpressions: ASTExpression[]) {}
+  constructor(public text: string, public type: string, public id: string, public size: number, public initExpressions: ASTExpression[]) {}
   process<T>(func: ASTProcessFunc<T>, ctx?: T) {
     ctx = func(this, ctx);
     this.initExpressions.forEach(x => x.process(func, ctx));
@@ -83,7 +83,7 @@ export class ASTExternalStatement implements ASTStatement {
 
 export function externalStmtToAst(ctx: ExternalStmtContext): ASTStatement[] {
   if (ctx.fnDeclStmt()) {
-    const types = ctx.fnDeclStmt()!.TYPE().map(x => x.text);
+    const types = ctx.fnDeclStmt()!.type().map(x => x.text);
     const ids = ctx.fnDeclStmt()!.ID().map(x => x.text);
     const args = types.slice(1).map<ASTFunctionArgument>((type, i) => ({ type, id: ids[i+1] }));
     const stmts = statementToAst(ctx.fnDeclStmt()!.stmt());
@@ -118,7 +118,7 @@ export function statementToAst(ctx: StmtContext): ASTStatement[] {
 }
 
 export function varDeclToAst(ctx: VarDeclStmtContext): ASTStatement {
-  const type = ctx.TYPE().text;
+  const type = ctx.type().text;
   const id = ctx.ID().text;
   if (ctx.expr()) {
     return new ASTVarDeclarationStatement(ctx.text, type, id, expressionToAst(ctx.expr()!));
@@ -129,8 +129,8 @@ export function varDeclToAst(ctx: VarDeclStmtContext): ASTStatement {
     if (!(init instanceof ASTArrayLiteralExpression)) throw new Error(`Array "${id}" must be initialized with an array literal`);
     initExpressions = init.expressions;
   }
-  const sizeWords = ctx.DIGITS() ? Number(ctx.DIGITS()!.text) : initExpressions.length;
-  if (sizeWords < 1) throw new Error(`Array "${id}" must have a size of at least 1`);
-  if (initExpressions.length > sizeWords) throw new Error(`Array "${id}" has more initializers than its size`);
-  return new ASTArrayDeclarationStatement(ctx.text, type, id, sizeWords, initExpressions);
+  const size = ctx.DIGITS() ? Number(ctx.DIGITS()!.text) : initExpressions.length;
+  if (size < 1) throw new Error(`Array "${id}" must have a size of at least 1`);
+  if (initExpressions.length > size) throw new Error(`Array "${id}" has more initializers than its size`);
+  return new ASTArrayDeclarationStatement(ctx.text, type, id, size, initExpressions);
 }

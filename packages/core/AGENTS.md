@@ -79,14 +79,25 @@ tests/
    - Memory: `LOAD`/`STORE` (`SSALoadInstruction`/`SSAStoreInstruction`, operands are always variables),
      `FRAMEADDR` (address of a stack array), and `SSASymbolValue` (`&label`, only ever the input of a move).
      Memory is not SSA-versioned; program order keeps it correct.
-   - Arrays are plain ints holding an address. `x[i]` is the word at `x + 2*i` (computed as `i + i`, or folded
-     for a literal index). It works on stack arrays, global arrays and `malloc` pointers alike.
+   - Types are strings: `int`, `char`, `int*`, `char**`... SSA tracks them only to size memory accesses (`typeOf` in
+     `ssa.ts`, from the declarations in `SSABlockGenerationContext.types`, `SSA.globals` and `SSA.functionTypes`). A
+     `char` element is 1 byte (`LOAD.B`/`STORE.B` → `ldb`/`stb`); everything else is a 2-byte word. Scalars of any type
+     live in a full word.
+   - Arrays and pointers hold an address. `x[i]` is the element at `x + i * size`, where `size` comes from the type of
+     `x`: 1 for `char*`, 2 otherwise, including a plain `int` holding an address. `*p` is `p[0]`. `p + n` and `p - n`
+     are scaled the same way, and `p - q` counts elements.
+   - `a == b` becomes `(a - b) <u 1`, `a != b` becomes `0 <u (a - b)`, and `&&`/`||` become `&`/`|` of `0 <u x` on
+     both sides: there are no new blocks inside expressions, so **both sides of `&&` and `||` always run** (no
+     short-circuit).
+   - The AST desugars `++a` into `a = a + 1`, `a++` into `(a = a + 1) - 1`, `a += b` into `a = a + b` (same for `-`, `*`,
+     `/`), `true`/`false` into 1/0 and `*p` into `p[0]`.
    - Globals (`SSA.globals`) are collected before any function, so use before declaration works. Locals and
      params shadow them. Every read is `&__g_name` + `LOAD`, every write is a `STORE`; a global array evaluates
      to its address. The builtins (`BUILTINS` in `ssa.ts`) evaluate to the address of a label: `heapstart` →
-     `&__heap_start`, `consolewritei` → `&console_writei`, `consolewritec` → `&console_writec`.
-   - A string literal is an `SSALiteralStringValue`, always materialized into a move (like `SSASymbolValue`). The
-     AST already unescapes it: `\n`, `\t`, `\r` and `\0`; any other `\x` becomes `x`. SSA does not know where it lives.
+     `&$end`, `consolewritei` → `&console_writei`, `consolewritec` → `&console_writec`.
+   - A string literal is an `SSALiteralStringValue` of type `char*`, always materialized into a move (like
+     `SSASymbolValue`). The AST already unescapes it: `\n`, `\t`, `\r` and `\0`; any other `\x` becomes `x`. SSA does
+     not know where it lives.
    - `SSA.toString()` output is snapshot-tested (`tests/integration/compiler/ssa-ir/*.test.ts`), so any
      change to block or variable naming breaks those tests.
 4. **Register allocation** (`register-allocator/linear-scan.ts`): this is a simplified per-block linear scan. It
@@ -118,9 +129,12 @@ tests/
 - **Argument passing** (block args and call args) goes through one `parallelMove` over `Location`s: `reg`,
   `frame` (`sr - p`) and `out` (outgoing stack arg, `sp - (p + 6)`). It orders moves so no source is overwritten,
   breaks cycles through `lr`, and loads constants last.
-- **Data section:** after all functions, codegen emits one data line per global (`__g_<name> w0 w1 …`) and
-  one per string literal, numbered by codegen as it meets them (`__s_<n> c0 c1 … 0`: a 0-terminated word array whose
-  address the move loads), and finally `__heap_start 0`. The heap starts there.
+- **Data section:** after all functions, codegen emits one data line per global (`__g_<name> w0 w1 …`; a `char` array
+  is packed 2 bytes per word, high byte first) and one per string literal, numbered by codegen as it meets them
+  (`__s_<n> …`: the bytes and their ending 0, packed the same way). The heap starts at `$end`, which the assembler
+  defines after everything it assembled, including the routines it appended.
+- `*` and `/` are emitted as the `mul`/`div` pseudos, which overwrite `sr`, so codegen wraps them in `push sr`/`pop sr`.
+  The assembler appends the `mulsi3`/`divsi3`/`udivmodsi4` routines they call.
 - Program entry: the code starts with a jump to `main_0`. `main`'s epilogue only runs `hcf`: **the value returned from
   `main` is not printed or kept anywhere**, and `main` may end without a return. Programs show results with the stdlib
   (`printf("%d", x)`), and tests observe what they print.
@@ -130,38 +144,41 @@ tests/
 ### Language support status
 
 Compiled end-to-end today:
-- types `int` and `char`, which are the same thing: a word. The type is never checked
-- number literals in decimal, `0x1F`, `0o17` and `0b101` (the same forms as the assembler), and character literals `'a'`
-  (with `\n`, `\t`, `\r`, `\0`, `\'`, `\\`...), which are just their character code
-- functions with any number of `int` params (register- or stack-passed), recursion. A call may pass fewer arguments than
+- types `int`, `char` and pointers (`int*`, `char*`, `char**`...). A `char` takes 1 byte in arrays, strings and behind a
+  `char*`; everything else is a 2-byte word. Types are never checked: any value can go anywhere
+- number literals in decimal, `0x1F`, `0o17` and `0b101` (the same forms as the assembler), character literals `'a'`
+  (with `\n`, `\t`, `\r`, `\0`, `\'`, `\\`...), which are just their character code, and `true`/`false` (1 and 0)
+- functions with any number of params (register- or stack-passed), recursion. A call may pass fewer arguments than
   the function has params: the missing trailing ones are 0. More arguments throw `Wrong args count`.
 - `if`/`else`, `while`, `return`; any int works as a condition (`while (p) …`)
-- binary `+ - < >` (signed), unary `-`
-- local arrays: `int a[10];`, `int a[4] = [1, 2];`, `int a[] = [1, 2, 3];`. Elements without an initializer are **not** zeroed.
-- indexing `x[i]` and `x[i] = v` on any int holding an address; negative indexes work (`p[-1]`)
-- globals: `int g = 5;`, `int t[4] = [1, -2];` (zero-filled). Initializers must be constants.
+- operators, with C precedence: `* /`, `+ -`, `< >` (signed), `== !=`, `&&`, `||` (comparisons and logic give 1 or
+  0, and both sides of `&&`/`||` always run), unary `-` and `*`, `++`/`--` before or after, `= += -= *= /=`
+- local arrays: `int a[10];`, `char s[4] = ['h', 'i', 0];`, `int a[] = [1, 2, 3];`. Elements without an initializer are
+  **not** zeroed.
+- indexing `x[i]`, `*p`, assignment through them, and pointer arithmetic; negative indexes work (`p[-1]`)
+- globals: `int g = 5;`, `int t[4] = [1, -2];`, `char s[4] = ['a'];` (zero-filled). Initializers must be constants.
+- strings: `"..."` is a `char*` to its bytes and an ending 0, so `s[i]` reads one character
 - stdlib (`#include <stdlib>`, source in `src/compiler/stdlib/prelude.ts`, written in viking-lang):
   - `malloc(nWords)` returns a pointer, or 0 when the heap (capped below `0x8000`) is exhausted
   - `free(p)` (`free(0)` is a no-op)
   - first-fit free list with splitting and no coalescing. `p[-1]` holds the block size in words
   - `print(s)` and `println(s)` write a string (`println` adds `\n`)
-  - `printf(format, a, b, c, d)`: `%d` writes the next argument as a number, `%c` as a character, `%%` writes `%`
+  - `printf(format, a, b, c, d)`: `%d` writes the next argument as a number, `%c` as a character, `%s` as a string,
+    `%%` writes `%`
   - strings: `strlen(s)`, `strcmp(a, b)` (0 when equal, the difference of the first different characters otherwise),
     `strcpy(dest, src)` and `strcat(dest, src)` (return `dest`), `strchr(s, c)` (address or 0), `strdup(s)` (`malloc` copy
     or 0)
   - reserved names when included: `malloc`, `free`, `print`, `println`, `printf`, `strlen`, `strcmp`, `strcpy`, `strcat`,
     `strchr`, `strdup`, `heapfree`, `heaptop`
-- strings: `"..."` is the address of a 0-terminated word array, so `s[i]` reads a character code
 - console output: `consolewritei[0] = n` and `consolewritec[0] = c` write to the console ports
 
 Not implemented yet (these throw):
-- array literals outside initializers
-- `* / & |`, `==`/`!=`, `&&`/`||`, `break`/`continue`
-- non-constant global initializers
+- array literals outside initializers, `&x`, `%`, `<=`/`>=`, `!`, `break`/`continue`
+- non-constant global initializers (so no global `char* s = "...";`)
 - `printn` in `src/compiler/README.md` does not exist. Use `printf("%d", n)`.
 
 Identifiers cannot contain `_` (lexer `ID` rule). The compiler relies on that: temporaries (`_T`) and labels
-(`__g_*`, `__heap_start`) can never clash with user names.
+(`__g_*`, `__s_*`) can never clash with user names.
 
 ## Testing workflow
 
@@ -174,7 +191,7 @@ Identifiers cannot contain `_` (lexer `ID` rule). The compiler relies on that: t
   SSA, the generated asm and the simulation output.
 - The assembler tests compare against hex produced by the official Viking assembler. Treat those expected strings as
   ground truth; don't update them to match new output.
-- All tests should pass (154 today), and `npx tsc --noEmit` should be clean, before you finish a change. Programs that use
+- All tests should pass (169 today), and `npx tsc --noEmit` should be clean, before you finish a change. Programs that use
   `malloc`/`free` must start with `#include <stdlib>`.
 
 ## Operations
@@ -191,8 +208,8 @@ The reference is the *Viking CPU - Manual de referência v0.5*. Every operation 
 - `beq`, `blt`... overwrite their first operand (`bgt`, `ble`, `bgtu`, `bleu` the second) and `at`. The multiple
   shifts zero the count. `mul`, `div` and `rem` overwrite `at` and `sr`.
 - The routines in `routines.ts` are appended to the end of the program when it references them without defining them,
-  so nothing may use the memory after the program as free space. The compiler's heap does (`__heap_start`): emit the
-  routine before it if codegen ever uses these operations.
+  so nothing may use the memory after the program's last line as free space. The assembler then defines the symbol `$end`
+  (shown in every symbol table) as the address after everything, routines included; the compiler's heap starts there.
 - `modsi3` and `udivmodsi4` differ from the manual, whose listings return the quotient for non-zero remainders and the
   wrong sign for negative divisors. The remainder takes the sign of the dividend.
 - The manual draws `bez`/`bnz` type R with `Op2 = 11`, but the official assembler emits `00`, and so do we.
