@@ -55,7 +55,7 @@ export function setupMonaco(monaco: Monaco, portSymbols: string[]) {
     escapes,
     tokenizer: {
       root: [
-        [/\b(?:0x[\da-fA-F]+|\d+)\b/, 'number'],
+        [/\b(?:0[xX][\da-fA-F]+|0[oO][0-7]+|0[bB][01]+|\d+)\b/, 'number'],
         [
           /\b\w+\b/,
           {
@@ -67,7 +67,7 @@ export function setupMonaco(monaco: Monaco, portSymbols: string[]) {
             },
           },
         ],
-        [/\/\/.*$/, 'comment'],
+        [/(?:\/\/|;).*$/, 'comment'],
         ...stringStart,
       ],
       ...stringRules,

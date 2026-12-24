@@ -8,6 +8,9 @@ export class B_And extends BasicOperation {
   getOpcode() {
     return 0x0000;
   }
+  getMaxImmediate() {
+    return 255;
+  }
   supportR() {
     return true;
   }
@@ -22,6 +25,6 @@ export class B_And extends BasicOperation {
   executeI(simulation: Simulation, rst: string, immediate: number): void {
     let registerBank = simulation.getRegisterBank();
 
-    registerBank.setValue(rst, registerBank.getUValue(rst) & immediate);
+    registerBank.setValue(rst, registerBank.getUValue(rst) & (immediate & 0xff));
   }
 }

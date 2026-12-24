@@ -16,6 +16,7 @@ import { PC_Push } from './push';
 import { PC_Ror } from './ror';
 import { PC_Stb } from './stb';
 import { PC_Stw } from './stw';
+import { PC_Synthesized } from './synthesized';
 import { PC__Large_Immediate } from './_large_immediate';
 
 export function getAllPseudos() {
@@ -39,5 +40,6 @@ export function getAllPseudos() {
     new PC_Ror(),
     new PC_Stb(),
     new PC_Stw(),
+    new PC_Synthesized(),
   ];
 }

@@ -74,3 +74,22 @@ export async function compileAndRun(code: string): Promise<SimulationResult> {
     simulation.run();
   });
 }
+
+export function runAsm(code: string) {
+  const architecture = ArchitectureManager.getViking16Arch();
+  const memory = Memory.createFromArchitecture(architecture);
+  const registerBank = RegisterBank.createFromArchitecture(architecture);
+  const simulation = new Simulation(architecture, memory, registerBank);
+  simulation.setRawObjCode(assemble(code).rawObjectCode!);
+
+  for (let i = 0; i < 10000 && !simulation.hasEnded(); i++) simulation.step();
+  if (!simulation.hasEnded()) throw new Error('The program did not end');
+
+  return {
+    r1: registerBank.getValue('r1'),
+    r2: registerBank.getValue('r2'),
+    r3: registerBank.getValue('r3'),
+    r4: registerBank.getValue('r4'),
+    r5: registerBank.getValue('r5'),
+  };
+}

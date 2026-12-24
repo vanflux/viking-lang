@@ -20,13 +20,13 @@ export class PC_Ldi implements Pseudo {
       switch (operands[1].getType()) {
         case 'literal':
           let literal = operands[1].getValue();
-          if (literal < 256 && literal > -128) {
+          if (literal <= 127 && literal >= -128) {
             // ldi r1, const -> ldr r1, const
-            // -128 < const < 256
+            // -128 <= const <= 127
             return [new Instruction(operationLdr, [operands[0], operands[1]])];
           } else {
             // ldi r1, const -> [ ldc r1, const(first byte)   ldc r1, const(second byte) ]  (16 bits)
-            // -128 >= const <= 256
+            // const < -128 || const > 127
 
             let bytes = numberToBytes(literal, architecture.getByteWidth());
             if (bytes.length === 0) throw new Error('Convert number to bytes error');

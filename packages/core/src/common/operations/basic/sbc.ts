@@ -8,6 +8,9 @@ export class B_Sbc extends BasicOperation {
   getOpcode() {
     return 0x6001;
   }
+  affectsCarry() {
+    return true;
+  }
   supportR() {
     return true;
   }
@@ -18,7 +21,9 @@ export class B_Sbc extends BasicOperation {
     let registerBank = simulation.getRegisterBank();
     let carry = simulation.getCarry();
 
-    registerBank.setValue(rst, registerBank.getValue(rsa) - registerBank.getValue(rsb) - carry);
+    let result = registerBank.getUValue(rsa) - registerBank.getUValue(rsb) - carry;
+    registerBank.setValue(rst, result);
+    simulation.setCarry(result < 0 ? 1 : 0);
   }
   executeI(simulation: Simulation, rst: string, immediate: number): void {
     throw new Error('Method not implemented.');

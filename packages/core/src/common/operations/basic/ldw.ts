@@ -18,7 +18,9 @@ export class B_Ldw extends BasicOperation {
     let registerBank = simulation.getRegisterBank();
     let memory = simulation.getMemory();
 
-    registerBank.setValue(rst, memory.readWord(registerBank.getUValue(rsb)));
+    let value = memory.readWord(registerBank.getUValue(rsb));
+    if (simulation.isWaitingIO()) return;
+    registerBank.setValue(rst, value);
   }
   executeI(simulation: Simulation, rst: string, immediate: number): void {
     throw new Error('Method not implemented.');

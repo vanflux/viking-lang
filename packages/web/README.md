@@ -29,28 +29,30 @@ Operações básicas ✔️:
 
 ---
 
-Pseudo operações 🟡 (em desenvolvimento):
+Pseudo operações ✔️:
 
 | Operação  | Descrição                       | Operação  | Descrição                       |
 |-----------|---------------------------------|-----------|---------------------------------|
 | ✔️ HCF    | Halt and catch fire             | ✔️ POP    | Pop to register from stack      |
 | ✔️ LDI    | Load immediate                  | ✔️ PUSH   | Push register to stack          |
-| ✔️ LSL    | Logical shift left              | ⭕ ret    | Return                          |
+| ✔️ LSL    | Logical shift left              | ✔️ ret    | Return                          |
 | ✔️ nop    | No operation                    | ✔️ not    | One’s complement                |
 | ✔️ neg    | Two’s complement                | ✔️ mov    | Move register                   |
-| ⭕ rol    | Rotate left through carry       | ⭕ lsrm   | Logical shift right multiple    |
-| ⭕ asrm   | Arithmetic shift right multiple | ⭕ lslm   | Logical shift left multiple     |
-| ⭕ seq    | Set if equal                    | ⭕ sne    | Set if not equal                |
-| ⭕ sge    | Set if greater equal            | ⭕ sgeu   | Set if greater equal (unsigned) |
-| ⭕ beq    | Branch if equal                 | ⭕ bne    | Branch if not equal             |
-| ⭕ blt    | Branch if less than             | ⭕ bge    | Branch if greater equal         |
-| ⭕ bltu   | Branch if less than (unsigned)  | ⭕ bgeu   | Branch if greater equal(unsined)|
-| ⭕ sgt    | Set if greater equal            | ⭕ sle    | Set if less equal               |
-| ⭕ sgtu   | Set if greater than (unsigned)  | ⭕ sleu   | Set if less equal (unsigned)    |
-| ⭕ bgt    | Branch if greater than          | ⭕ ble    | Branch if less equal            |
-| ⭕ bgtu   | Branch if greater than(unsigned)| ⭕ bleu   | Branch if less equal(unsigned)  |
-| ⭕ jmp    | Jump                            | ⭕ jal    | Jump and link                   |
-| ⭕ jmpr   | Jump register                   | ⭕ jalr   | Jump and link register          |
+| ✔️ rol    | Rotate left through carry       | ✔️ lsrm   | Logical shift right multiple    |
+| ✔️ asrm   | Arithmetic shift right multiple | ✔️ lslm   | Logical shift left multiple     |
+| ✔️ seq    | Set if equal                    | ✔️ sne    | Set if not equal                |
+| ✔️ sge    | Set if greater equal            | ✔️ sgeu   | Set if greater equal (unsigned) |
+| ✔️ beq    | Branch if equal                 | ✔️ bne    | Branch if not equal             |
+| ✔️ blt    | Branch if less than             | ✔️ bge    | Branch if greater equal         |
+| ✔️ bltu   | Branch if less than (unsigned)  | ✔️ bgeu   | Branch if greater equal(unsined)|
+| ✔️ sgt    | Set if greater than             | ✔️ sle    | Set if less equal               |
+| ✔️ sgtu   | Set if greater than (unsigned)  | ✔️ sleu   | Set if less equal (unsigned)    |
+| ✔️ bgt    | Branch if greater than          | ✔️ ble    | Branch if less equal            |
+| ✔️ bgtu   | Branch if greater than(unsigned)| ✔️ bleu   | Branch if less equal(unsigned)  |
+| ✔️ jmp    | Jump                            | ✔️ jal    | Jump and link                   |
+| ✔️ jmpr   | Jump register                   | ✔️ jalr   | Jump and link register          |
+| ✔️ mul    | Multiply                        | ✔️ div    | Divide                          |
+| ✔️ rem    | Division remainder              |           |                                 |
 
 ---
 

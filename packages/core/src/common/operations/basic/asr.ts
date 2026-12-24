@@ -8,6 +8,9 @@ export class B_Asr extends BasicOperation {
   getOpcode() {
     return 0xa001;
   }
+  affectsCarry() {
+    return true;
+  }
   supportR() {
     return true;
   }

@@ -8,6 +8,9 @@ export class B_Ror extends BasicOperation {
   getOpcode() {
     return 0xa002;
   }
+  affectsCarry() {
+    return true;
+  }
   supportR() {
     return true;
   }
@@ -19,7 +22,7 @@ export class B_Ror extends BasicOperation {
     let architecture = simulation.getArchitecture();
 
     let value = registerBank.getUValue(rsa);
-    registerBank.setValue(rst, (value >> 1) | (simulation.getCarry() << (architecture.getBitWidth() - 1)));
+    registerBank.setValue(rst, (value >>> 1) | (simulation.getCarry() << (architecture.getBitWidth() - 1)));
     simulation.setCarry(value & 1);
   }
   executeI(simulation: Simulation, rst: string, immediate: number): void {

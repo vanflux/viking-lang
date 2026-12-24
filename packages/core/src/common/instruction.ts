@@ -71,7 +71,7 @@ export class Instruction {
           break;
         }
       case Instruction.TYPE_I:
-        if (!basicOperation.supportI()) {
+        if (!basicOperation.supportI() || !this.fitsImmediate()) {
           return true;
         } else {
           break;
@@ -79,6 +79,11 @@ export class Instruction {
       default:
         return false;
     }
+  }
+
+  fitsImmediate() {
+    const immediate = this.operands[1].getValue();
+    return immediate >= -128 && immediate <= (this.operation as BasicOperation).getMaxImmediate();
   }
 
   getType() {
@@ -123,6 +128,7 @@ export class Instruction {
       case Instruction.TYPE_I: {
         let rst = architecture.getRegisterCode(this.operands[0].getValue());
         let immediate = this.operands[1].getValue();
+        if (immediate < -128 || immediate > 255) throw new Error('Immediate "' + immediate + '" doesnt fit in 8 bits');
         immediate = signedToUnsigned(immediate, 1);
 
         finalCode |= opcode; // operation code
@@ -167,6 +173,7 @@ export class Instruction {
       }
       default:
     }
+    if (!basicOperation.affectsCarry()) simulation.setCarry(0);
   }
 
   toString() {

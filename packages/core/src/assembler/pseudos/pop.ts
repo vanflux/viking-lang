@@ -18,7 +18,7 @@ export class PC_Pop implements Pseudo {
       // pop r1 -> [ ldw r1, sp   add sp, 2 ]
       return [
         new Instruction(operationLdw, [operands[0], new Operand('sp', Operand.REGISTER)]),
-        new Instruction(operationAdd, [new Operand('sp', Operand.REGISTER), new Operand(2, Operand.LITERAL)]),
+        new Instruction(operationAdd, [new Operand('sp', Operand.REGISTER), new Operand(architecture.getByteWidth(), Operand.LITERAL)]),
       ];
     }
     return [];

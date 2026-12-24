@@ -31,9 +31,9 @@ src/
     architectureManager.ts   getViking16Arch() / getViking32Arch(): registers + memory regions
     instruction.ts, operand.ts
     operations/basic/*  real ISA ops: encoding (opcode) + simulator semantics (executeR/executeI)
-    operations/pseudo/* pseudo-op declarations
     operations/operationsManager.ts  registry, lookup by name/opcode
   assembler/            3-pass assembler (parse+pseudo expansion+symbols → resolve symbols → encode)
+    routines.ts         mulsi3, divsi3, modsi3 and udivmodsi4, used by mul, div and rem
     pseudos/*           pseudo → basic instruction expansion (push, pop, ldi, mov, …)
   disassembler/
   simulator/            Simulation (event emitter), Memory, RegisterBank, memory-mapped IO devices
@@ -41,6 +41,7 @@ src/
   compiler/             WIP compiler (see below); src/compiler/README.md walks through an example
 tests/
   integration/assembler/   asm fixtures compared against the official Viking assembler's hex output
+  integration/operations/  small asm programs with fixed expected register values
   integration/simulator/   run loop and stepping
   integration/compiler/    end-to-end compile → assemble → simulate, plus SSA text snapshots
   fixtures/                programs + helpers (functions.ts: genAst, genSSA, compile, assemble, compileAndRun)
@@ -153,8 +154,28 @@ Identifiers cannot contain `_` (lexer `ID` rule). The compiler relies on that: t
   SSA, the generated asm and the simulation output.
 - The assembler tests compare against hex produced by the official Viking assembler. Treat those expected strings as
   ground truth; don't update them to match new output.
-- All tests should pass (28 today), and `npx tsc --noEmit` should be clean, before you finish a change. Every
+- All tests should pass (128 today), and `npx tsc --noEmit` should be clean, before you finish a change. Every
   program test also compiles the stdlib prelude, so a codegen regression often shows up in all of them at once.
+
+## Operations
+
+The reference is the *Viking CPU - Manual de referência v0.5*. Every operation in it is implemented.
+
+- Only `add`, `adc`, `sub`, `sbc`, `lsr`, `asr` and `ror` produce a carry; every other instruction clears it.
+  `sub`/`sbc` use it as a borrow. A pseudo operation that loads an address between `add` and `adc` loses the carry.
+- Immediates are sign-extended except in `and`, `or` and `ldc`. The assembler loads one that doesn't fit into `at`.
+- Relative branches count from the next instruction: `bez r1, 4` skips two instructions.
+- Most pseudo operations are a table of assembly lines in `assembler/pseudos/synthesized.ts`; their names are listed in
+  `operationsManager.ts`. Return addresses (`jal`, `jalr`, `mul`...) use the symbol `$return`, resolved by the assembler
+  to the address after the expansion's `bnz`.
+- `beq`, `blt`... overwrite their first operand (`bgt`, `ble`, `bgtu`, `bleu` the second) and `at`. The multiple
+  shifts zero the count. `mul`, `div` and `rem` overwrite `at` and `sr`.
+- The routines in `routines.ts` are appended to the end of the program when it references them without defining them,
+  so nothing may use the memory after the program as free space. The compiler's heap does (`__heap_start`): emit the
+  routine before it if codegen ever uses these operations.
+- `modsi3` and `udivmodsi4` differ from the manual, whose listings return the quotient for non-zero remainders and the
+  wrong sign for negative divisors. The remainder takes the sign of the dividend.
+- The manual draws `bez`/`bnz` type R with `Op2 = 11`, but the official assembler emits `00`, and so do we.
 
 ## Gotchas
 
@@ -163,8 +184,8 @@ Identifiers cannot contain `_` (lexer `ID` rule). The compiler relies on that: t
 - `Simulation.run()` yields to the event loop about every 16 ms even with a step interval of 0. Keep it that way: without
   it an infinite loop freezes the browser tab and can never be stopped.
 - Instruction encoding and simulator behaviour live together in each `common/operations/basic/*.ts` class. Adding
-  an op means implementing it there and registering it in `operationsManager.ts`. A new pseudo needs a declaration
-  in `common/operations/pseudo/` **and** an expander in `assembler/pseudos/`, exported via `getAllPseudos()`.
+  an op means implementing it there and registering it in `operationsManager.ts`. A new pseudo needs its
+  name in the `pseudoOps` list of that same file **and** its expansion in `assembler/pseudos/synthesized.ts`.
 - `push`/`pop` are pseudos (`sub sp, 2; stw r, sp` and the reverse). They move `sp`, which matters for the
   stack-argument trick above.
 - `LinearScan` instances keep state (`processedSsaBlocks`, `busyStackPositions`). Use a fresh instance for each

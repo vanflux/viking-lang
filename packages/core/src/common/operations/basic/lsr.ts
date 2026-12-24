@@ -8,6 +8,9 @@ export class B_Lsr extends BasicOperation {
   getOpcode() {
     return 0xa000;
   }
+  affectsCarry() {
+    return true;
+  }
   supportR() {
     return true;
   }
@@ -17,7 +20,7 @@ export class B_Lsr extends BasicOperation {
   executeR(simulation: Simulation, rst: string, rsa: string, rsb: string) {
     let registerBank = simulation.getRegisterBank();
 
-    let value = registerBank.getValue(rsa);
+    let value = registerBank.getUValue(rsa);
     simulation.setCarry(value & 1);
     registerBank.setValue(rst, value >>> 1);
   }

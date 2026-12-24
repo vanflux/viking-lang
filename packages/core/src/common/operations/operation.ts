@@ -8,14 +8,23 @@ export abstract class BasicOperation {
   isPseudo() {
     return false;
   }
+  affectsCarry() {
+    return false;
+  }
+  getMaxImmediate() {
+    return 127;
+  }
   abstract supportR(): boolean;
   abstract supportI(): boolean;
   abstract executeR(simulation: Simulation, rst: string, rsa: string, rsb: string): void;
   abstract executeI(simulation: Simulation, rst: string, immediate: number): void;
 }
 
-export abstract class PseudoOperation {
-  abstract getName(): string;
+export class PseudoOperation {
+  constructor(private name: string) {}
+  getName() {
+    return this.name;
+  }
   isPseudo() {
     return true;
   }

@@ -2,7 +2,7 @@ import { OperationsManager } from '../common';
 import { Architecture } from '../common';
 import { Instruction } from '../common';
 import { Operand } from '../common';
-import { isInteger } from '../common';
+import { isInteger, parseInteger } from '../common';
 
 export class InstructionParser {
   private architecture: Architecture;
@@ -78,7 +78,7 @@ export class InstructionParser {
           throw new Error('Operand "' + value + '" cant be parsed');
         }
         if (type === Operand.LITERAL) {
-          value = parseInt(value);
+          value = parseInteger(value);
         }
         operands.push(new Operand(value, type));
       }

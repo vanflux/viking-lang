@@ -1,5 +1,6 @@
 import { Simulation } from '../../../simulator';
 import { BasicOperation } from '../operation';
+import { signedToUnsigned } from '../../utils';
 
 export class B_Sltu extends BasicOperation {
   getName() {
@@ -22,6 +23,7 @@ export class B_Sltu extends BasicOperation {
   executeI(simulation: Simulation, rst: string, immediate: number): void {
     let registerBank = simulation.getRegisterBank();
 
-    registerBank.setValue(rst, registerBank.getUValue(rst) < immediate >>> 0 ? 1 : 0);
+    let value = signedToUnsigned(immediate, simulation.getArchitecture().getByteWidth());
+    registerBank.setValue(rst, registerBank.getUValue(rst) < value ? 1 : 0);
   }
 }

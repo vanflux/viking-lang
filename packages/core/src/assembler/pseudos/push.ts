@@ -17,7 +17,7 @@ export class PC_Push implements Pseudo {
     if (operands[0].getType() === 'register') {
       // push r1 -> [ sub sb, 2   stw r1, sp ]
       return [
-        new Instruction(operationSub, [new Operand('sp', Operand.REGISTER), new Operand(2, Operand.LITERAL)]),
+        new Instruction(operationSub, [new Operand('sp', Operand.REGISTER), new Operand(architecture.getByteWidth(), Operand.LITERAL)]),
         new Instruction(operationStw, [operands[0], new Operand('sp', Operand.REGISTER)]),
       ];
     }

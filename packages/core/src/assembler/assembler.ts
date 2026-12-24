@@ -1,9 +1,10 @@
-import { Architecture, Instruction, Operand, signedNumberToHex } from '../common';
+import { Architecture, Instruction, Operand, numberToBytes, signedNumberToHex } from '../common';
 import { CommentParser } from './commentParser';
 import { DataParser } from './dataParser';
 import { InstructionParser } from './instructionParser';
 import { LineParser, LineParseResult } from './lineParser';
 import { PseudoConverter } from './pseudoConverter';
+import { routines } from './routines';
 
 export interface AdditionalAssembleInfo {
   lineNumber: number;
@@ -69,47 +70,63 @@ export class Assembler {
     let commentParser = new CommentParser();
     let lineParser = new LineParser(instructionParser, dataParser, commentParser);
 
-    for (let i = 0; i < this.lines.length; i++) {
-      let line = this.lines[i];
-      let additionalInfo: AdditionalAssembleInfo = { lineNumber: i + 1, line, pc };
-      this.additionalInfos.push(additionalInfo);
+    let sources = [this.lines];
+    for (let lines of sources) {
+      for (let i = 0; i < lines.length; i++) {
+        let line = lines[i];
+        let additionalInfo: AdditionalAssembleInfo = { lineNumber: i + 1, line, pc };
+        if (lines === this.lines) this.additionalInfos.push(additionalInfo);
 
-      let parsed!: LineParseResult;
-      try {
-        parsed = lineParser.parse(line);
-      } catch (exc) {
-        if (exc instanceof Error) {
-          console.error(exc);
-          throw new Error('Cant parse line ' + (i + 1) + ' "' + line.trim() + '": ' + exc.message);
-        }
-      }
-      let { symbol, instruction, data } = parsed;
-      additionalInfo.parsed = parsed;
-
-      if (symbol) {
-        this.symbolTable[symbol] = pc;
-      }
-      if (data) {
-        this.sequence.push(...data);
-        pc += 2 * data.length;
-      }
-      if (instruction) {
-        // process pseudo instructions
-        if (instruction.isPseudo()) {
-          let convInstructions = this.pseudoConverter.convert(instruction, this.architecture);
-          if (convInstructions != null && convInstructions.length > 0) {
-            this.instructions.push(...convInstructions);
-            this.sequence.push(...convInstructions);
-            pc += 2 * convInstructions.length;
-          } else {
-            throw new Error('The pseudo instruction on line ' + (i + 1) + ' "' + line.trim() + '" doesnt exist');
+        let parsed!: LineParseResult;
+        try {
+          parsed = lineParser.parse(line);
+        } catch (exc) {
+          if (exc instanceof Error) {
+            console.error(exc);
+            throw new Error('Cant parse line ' + (i + 1) + ' "' + line.trim() + '": ' + exc.message);
           }
-        } else {
-          this.instructions.push(instruction);
-          this.sequence.push(instruction);
-          pc += 2;
+        }
+        let { symbol, instruction, data } = parsed;
+        additionalInfo.parsed = parsed;
+
+        if (symbol) {
+          this.symbolTable[symbol] = pc;
+        }
+        if (data) {
+          this.sequence.push(...data);
+          pc += 2 * data.length;
+        }
+        if (instruction) {
+          // process pseudo instructions
+          let instructions = [instruction];
+          if (instruction.isPseudo()) {
+            instructions = this.pseudoConverter.convert(instruction, this.architecture);
+            if (instructions.length === 0) {
+              throw new Error('The pseudo instruction on line ' + (i + 1) + ' "' + line.trim() + '" doesnt exist');
+            }
+          }
+
+          // Replaces $return (used by jal, jalr, mul, div and rem) with the address right after the jump
+          let jumpIndex = instructions.findIndex(x => x.getOperation().getName() === 'bnz');
+          let returnAddress = numberToBytes(pc + 2 * (jumpIndex + 1), this.architecture.getByteWidth());
+          for (let operand of instructions.flatMap(x => x.getOperands())) {
+            if (operand.getValue() !== '$return') continue;
+            operand.setType(Operand.LITERAL).setValue(returnAddress[operand.getByteRange()!.min]);
+          }
+
+          this.instructions.push(...instructions);
+          this.sequence.push(...instructions);
+          pc += 2 * instructions.length;
         }
       }
+
+      // Finds a routine (mulsi3, divsi3...) used by mul, div or rem that the program doesnt define, and assembles it next
+      let missingRoutine = this.instructions
+        .flatMap(x => x.getOperands())
+        .filter(x => x.getType() === Operand.SYMBOL)
+        .map(x => x.getValue() as string)
+        .find(x => routines.hasOwnProperty(x) && this.symbolTable[x] == null && this.extraSymbolTable[x] == null);
+      if (missingRoutine) sources.push(routines[missingRoutine].split('\n'));
     }
   }
 

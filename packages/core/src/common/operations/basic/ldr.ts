@@ -8,6 +8,9 @@ export class B_Ldr extends BasicOperation {
   getOpcode() {
     return 0x8000;
   }
+  getMaxImmediate() {
+    return 255;
+  }
   supportR() {
     return false;
   }

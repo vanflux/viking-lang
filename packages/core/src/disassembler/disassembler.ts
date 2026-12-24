@@ -1,6 +1,8 @@
 import { Architecture } from '../common';
 import { Instruction } from '../common';
 
+const haltCode = 0x0003;
+
 export class Disassembler {
   private architecture: Architecture;
 
@@ -23,7 +25,7 @@ export class Disassembler {
         instruction = Instruction.disassemble(code, this.architecture);
       } catch (exc) {}
 
-      let value = instruction ? instruction.toString() : '????';
+      let value = code === haltCode ? 'hcf' : instruction ? instruction.toString() : '????';
 
       result.push({
         instruction,

@@ -38,7 +38,14 @@ export function bytesToNumber(bytes: number[]) {
 }
 
 export function isInteger(str: string) {
-  return !isNaN(parseInt(str));
+  return /^[+-]?(0x[\da-f]+|0o[0-7]+|0b[01]+|\d+)$/i.test(str);
+}
+
+export function parseInteger(str: string) {
+  let [, sign, prefix, digits] = str.match(/^([+-]?)(0[xob])?(.+)$/i)!;
+  let radix = { '0x': 16, '0o': 8, '0b': 2 }[prefix?.toLowerCase()] ?? 10;
+  let value = parseInt(digits, radix);
+  return sign === '-' ? -value : value;
 }
 
 export function sleep(ms: number) {

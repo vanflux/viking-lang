@@ -1,6 +1,6 @@
 import { unraw } from 'unraw';
 import { Architecture } from '../common';
-import { bytesToNumber, isInteger, numberToBytes } from '../common';
+import { bytesToNumber, isInteger, numberToBytes, parseInteger } from '../common';
 
 export class DataParser {
   private architecture: Architecture;
@@ -33,7 +33,7 @@ export class DataParser {
 
           let splitted = trimmed.split(/(?:[?: \t]+)|,/);
           if (splitted.some(x => !isInteger(x))) throw new TypeError('Data contains a non-literal');
-          bytes.push(...splitted.reduce((a, b) => a.concat(numberToBytes(parseInt(b), byteWidth)), [] as number[]));
+          bytes.push(...splitted.reduce((a, b) => a.concat(numberToBytes(parseInteger(b), byteWidth)), [] as number[]));
           break;
         default:
       }

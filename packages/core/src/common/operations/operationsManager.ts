@@ -19,15 +19,6 @@ import { B_Stw } from './basic/stw';
 import { B_Sub } from './basic/sub';
 import { B_Xor } from './basic/xor';
 import { BasicOperation, PseudoOperation } from './operation';
-import { P_Hcf } from './pseudo/hcf';
-import { P_Ldi } from './pseudo/ldi';
-import { P_Lsl } from './pseudo/lsl';
-import { P_Mov } from './pseudo/mov';
-import { P_Neg } from './pseudo/neg';
-import { P_Nop } from './pseudo/nop';
-import { P_Not } from './pseudo/not';
-import { P_Pop } from './pseudo/pop';
-import { P_Push } from './pseudo/push';
 
 const basicOps: BasicOperation[] = [
   new B_Adc(),
@@ -52,16 +43,46 @@ const basicOps: BasicOperation[] = [
   new B_Xor(),
 ];
 
-const pseudoOps: PseudoOperation[] = [
-  new P_Hcf(),
-  new P_Ldi(),
-  new P_Lsl(),
-  new P_Mov(),
-  new P_Neg(),
-  new P_Nop(),
-  new P_Not(),
-  new P_Pop(),
-  new P_Push(),
+const pseudoOps = [
+  new PseudoOperation('asrm'),
+  new PseudoOperation('beq'),
+  new PseudoOperation('bge'),
+  new PseudoOperation('bgeu'),
+  new PseudoOperation('bgt'),
+  new PseudoOperation('bgtu'),
+  new PseudoOperation('ble'),
+  new PseudoOperation('bleu'),
+  new PseudoOperation('blt'),
+  new PseudoOperation('bltu'),
+  new PseudoOperation('bne'),
+  new PseudoOperation('div'),
+  new PseudoOperation('hcf'),
+  new PseudoOperation('jal'),
+  new PseudoOperation('jalr'),
+  new PseudoOperation('jmp'),
+  new PseudoOperation('jmpr'),
+  new PseudoOperation('ldi'),
+  new PseudoOperation('lsl'),
+  new PseudoOperation('lslm'),
+  new PseudoOperation('lsrm'),
+  new PseudoOperation('mov'),
+  new PseudoOperation('mul'),
+  new PseudoOperation('neg'),
+  new PseudoOperation('nop'),
+  new PseudoOperation('not'),
+  new PseudoOperation('pop'),
+  new PseudoOperation('push'),
+  new PseudoOperation('rem'),
+  new PseudoOperation('ret'),
+  new PseudoOperation('rol'),
+  new PseudoOperation('seq'),
+  new PseudoOperation('sge'),
+  new PseudoOperation('sgeu'),
+  new PseudoOperation('sgt'),
+  new PseudoOperation('sgtu'),
+  new PseudoOperation('sle'),
+  new PseudoOperation('sleu'),
+  new PseudoOperation('sne'),
 ];
 
 const basicOpsByOpcode = Object.fromEntries(

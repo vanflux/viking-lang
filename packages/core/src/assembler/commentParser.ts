@@ -6,14 +6,12 @@ export interface CommentParseResult {
 
 export class CommentParser {
   parse(str: string): CommentParseResult {
-    let index = str
-      .replace(/".+"/g, '') // Ignore strings content
-      .indexOf('//');
-    return index >= 0
+    let match = str.match(/^((?:"(?:\\.|[^"\\])*"|(?!\/\/|;).)*)(\/\/|;)/);
+    return match
       ? {
           hasComment: true,
-          comment: str.substring(index + 2),
-          rest: str.substring(0, index),
+          comment: str.substring(match[0].length),
+          rest: match[1],
         }
       : {
           hasComment: false,

@@ -1,6 +1,6 @@
 import { expect } from 'chai';
 import { assemble } from '../../fixtures/functions';
-import { ArchitectureManager, Memory, RegisterBank, Simulation } from '../../../src';
+import { ArchitectureManager, ConsoleDevice, Memory, RegisterBank, Simulation } from '../../../src';
 
 function createSimulation(asm: string) {
   const architecture = ArchitectureManager.getViking16Arch();
@@ -37,5 +37,19 @@ describe('Simulation tests', () => {
     expect(ended).to.eq(1);
     expect(simulation.hasEnded()).to.eq(true);
     expect(simulation.getRegisterBank().getValue('r1')).to.eq(7);
+  });
+
+  it('Reading input keeps the address register while waiting', async () => {
+    const simulation = createSimulation('ldi r2, 0xf006\nldw r2, r2\nhcf');
+    const consoleDevice = new ConsoleDevice();
+    simulation.registerPorts(consoleDevice.getPorts());
+    simulation.setStepInterval(0);
+    simulation.run();
+    await wait(50);
+    expect(simulation.isWaitingIO()).to.eq(true);
+    expect(simulation.getRegisterBank().getUValue('r2')).to.eq(0xf006);
+    consoleDevice.addBytes([0x34, 0x32]);
+    await wait(50);
+    expect(simulation.getRegisterBank().getValue('r2')).to.eq(42);
   });
 });

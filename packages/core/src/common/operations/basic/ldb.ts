@@ -1,5 +1,6 @@
 import { Simulation } from '../../../simulator';
 import { BasicOperation } from '../operation';
+import { unsignedToSigned } from '../../utils';
 
 export class B_Ldb extends BasicOperation {
   getName() {
@@ -18,7 +19,7 @@ export class B_Ldb extends BasicOperation {
     let registerBank = simulation.getRegisterBank();
     let memory = simulation.getMemory();
 
-    registerBank.setValue(rst, memory.readByte(registerBank.getUValue(rsb)));
+    registerBank.setValue(rst, unsignedToSigned(memory.readByte(registerBank.getUValue(rsb)), 1));
   }
   executeI(simulation: Simulation, rst: string, immediate: number): void {
     throw new Error('Method not implemented.');
