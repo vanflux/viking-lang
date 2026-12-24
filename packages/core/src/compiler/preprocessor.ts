@@ -20,7 +20,7 @@ export const LIBRARIES: Record<string, Library> = {
     source: PRELUDE,
     signature: '#include <stdlib>',
     description:
-      'Standard library: `malloc`, `free`, `print`, `println` and `printf`. Reserves those names and `heapfree` and `heaptop`.',
+      'Standard library: memory (`malloc`, `free`), output (`print`, `println`, `printf`) and strings (`strlen`, `strcmp`, `strcpy`, `strcat`, `strchr`, `strdup`). Reserves those names and `heapfree` and `heaptop`.',
     example: '#include <stdlib>',
     functions: [
       {
@@ -54,6 +54,45 @@ export const LIBRARIES: Record<string, Library> = {
         description:
           'Writes the format to the console, replacing each `%d` with the next argument as a number and each `%c` as a character. `%%` writes `%`. Takes up to 4 arguments.',
         example: '#include <stdlib>\n\nint main() {\n  printf("%d + %d = %d\\n", 1, 2, 3);\n  return 0;\n}',
+      },
+      {
+        name: 'strlen',
+        signature: 'int strlen(int string)',
+        description: 'Returns the number of characters before the 0 that ends the string.',
+        example: '#include <stdlib>\n\nint main() {\n  return strlen("hello");\n}',
+      },
+      {
+        name: 'strcmp',
+        signature: 'int strcmp(int a, int b)',
+        description:
+          'Compares two strings. Returns 0 when they are equal, a negative number when `a` comes first and a positive one when `b` does.',
+        example: '#include <stdlib>\n\nint main() {\n  if (strcmp("abc", "abd") < 0) {\n    println("abc first");\n  }\n  return 0;\n}',
+      },
+      {
+        name: 'strcpy',
+        signature: 'int strcpy(int dest, int src)',
+        description: 'Copies `src` and its ending 0 into `dest`, which must have room for it. Returns `dest`.',
+        example: '#include <stdlib>\n\nint main() {\n  int buffer[8];\n  strcpy(buffer, "hi");\n  println(buffer);\n  return 0;\n}',
+      },
+      {
+        name: 'strcat',
+        signature: 'int strcat(int dest, int src)',
+        description: 'Appends `src` to the end of `dest`, which must have room for both. Returns `dest`.',
+        example:
+          '#include <stdlib>\n\nint main() {\n  int buffer[8];\n  strcpy(buffer, "ab");\n  strcat(buffer, "cd");\n  println(buffer);\n  return 0;\n}',
+      },
+      {
+        name: 'strchr',
+        signature: 'int strchr(int string, int char)',
+        description: 'Returns the address of the first `char` in the string, or 0 when it is not there.',
+        example: '#include <stdlib>\n\nint main() {\n  int at = strchr("hello", 108);\n  println(at);\n  return 0;\n}',
+      },
+      {
+        name: 'strdup',
+        signature: 'int strdup(int string)',
+        description: 'Copies the string into a new block from `malloc` and returns it, or 0 when the heap is full. Release it with `free`.',
+        example:
+          '#include <stdlib>\n\nint main() {\n  int copy = strdup("hello");\n  copy[0] = 72;\n  println(copy);\n  free(copy);\n  return 0;\n}',
       },
     ],
   },

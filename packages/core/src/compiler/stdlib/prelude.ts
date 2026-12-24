@@ -103,4 +103,59 @@ int printf(int format, int a, int b, int c, int d) {
   }
   return 0;
 }
+
+int strlen(int s) {
+  int n = 0;
+  while (s[n]) {
+    n = n + 1;
+  }
+  return n;
+}
+
+int strcmp(int a, int b) {
+  int i = 0;
+  while (a[i]) {
+    if (a[i] - b[i]) {
+      return a[i] - b[i];
+    }
+    i = i + 1;
+  }
+  return -b[i];
+}
+
+int strcpy(int dest, int src) {
+  int i = 0;
+  while (src[i]) {
+    dest[i] = src[i];
+    i = i + 1;
+  }
+  dest[i] = 0;
+  return dest;
+}
+
+int strcat(int dest, int src) {
+  int n = strlen(dest);
+  strcpy(dest + n + n, src);
+  return dest;
+}
+
+int strchr(int s, int c) {
+  int i = 0;
+  while (s[i]) {
+    if (s[i] - c) {
+      i = i + 1;
+    } else {
+      return s + i + i;
+    }
+  }
+  return 0;
+}
+
+int strdup(int s) {
+  int copy = malloc(strlen(s) + 1);
+  if (copy) {
+    strcpy(copy, s);
+  }
+  return copy;
+}
 `;

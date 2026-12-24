@@ -142,7 +142,11 @@ Compiled end-to-end today (`int` is the only type):
   - first-fit free list with splitting and no coalescing. `p[-1]` holds the block size in words
   - `print(s)` and `println(s)` write a string (`println` adds `\n`)
   - `printf(format, a, b, c, d)`: `%d` writes the next argument as a number, `%c` as a character, `%%` writes `%`
-  - reserved names when included: `malloc`, `free`, `print`, `println`, `printf`, `heapfree`, `heaptop`
+  - strings: `strlen(s)`, `strcmp(a, b)` (0 when equal, the difference of the first different characters otherwise),
+    `strcpy(dest, src)` and `strcat(dest, src)` (return `dest`), `strchr(s, c)` (address or 0), `strdup(s)` (`malloc` copy
+    or 0)
+  - reserved names when included: `malloc`, `free`, `print`, `println`, `printf`, `strlen`, `strcmp`, `strcpy`, `strcat`,
+    `strchr`, `strdup`, `heapfree`, `heaptop`
 - strings: `"..."` is the address of a 0-terminated word array, so `s[i]` reads a character code
 - console output: `consolewritei[0] = n` and `consolewritec[0] = c` write to the console ports
 
@@ -165,7 +169,7 @@ Identifiers cannot contain `_` (lexer `ID` rule). The compiler relies on that: t
   SSA, the generated asm and the simulation output.
 - The assembler tests compare against hex produced by the official Viking assembler. Treat those expected strings as
   ground truth; don't update them to match new output.
-- All tests should pass (137 today), and `npx tsc --noEmit` should be clean, before you finish a change. Programs that use
+- All tests should pass (147 today), and `npx tsc --noEmit` should be clean, before you finish a change. Programs that use
   `malloc`/`free` must start with `#include <stdlib>`.
 
 ## Operations

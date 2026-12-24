@@ -77,6 +77,58 @@ describe('Strings and output', () => {
   });
 });
 
+describe('String functions', () => {
+  it('strlen counts the characters', async () => {
+    const code = '#include <stdlib>\nint main() { return strlen("hello"); }';
+    expect(await compileAndRun(code)).to.deep.eq({ numbers: [5], chars: [] });
+  });
+
+  it('strcmp returns 0 for equal strings', async () => {
+    const code = '#include <stdlib>\nint main() { return strcmp("abc", "abc"); }';
+    expect(await compileAndRun(code)).to.deep.eq({ numbers: [0], chars: [] });
+  });
+
+  it('strcmp returns the difference of the first different characters', async () => {
+    const code = '#include <stdlib>\nint main() { return strcmp("abc", "abd"); }';
+    expect(await compileAndRun(code)).to.deep.eq({ numbers: [-1], chars: [] });
+  });
+
+  it('strcmp puts the shorter string first', async () => {
+    const code = '#include <stdlib>\nint main() { return strcmp("ab", "abc"); }';
+    expect(await compileAndRun(code)).to.deep.eq({ numbers: [-99], chars: [] });
+  });
+
+  it('strcmp puts the longer string last', async () => {
+    const code = '#include <stdlib>\nint main() { return strcmp("abc", "ab"); }';
+    expect(await compileAndRun(code)).to.deep.eq({ numbers: [99], chars: [] });
+  });
+
+  it('strcpy copies the string and its ending 0', async () => {
+    const code = '#include <stdlib>\nint main() { int b[4] = [9, 9, 9, 9]; strcpy(b, "hi"); print(b); return b[2]; }';
+    expect(await compileAndRun(code)).to.deep.eq({ numbers: [0], chars: ['h', 'i'] });
+  });
+
+  it('strcat appends to the end', async () => {
+    const code = '#include <stdlib>\nint main() { int b[8]; strcpy(b, "ab"); strcat(b, "cd"); print(b); return strlen(b); }';
+    expect(await compileAndRun(code)).to.deep.eq({ numbers: [4], chars: ['a', 'b', 'c', 'd'] });
+  });
+
+  it('strchr returns the address of the character', async () => {
+    const code = '#include <stdlib>\nint main() { int s = "hello"; return strchr(s, 108) - s; }';
+    expect(await compileAndRun(code)).to.deep.eq({ numbers: [4], chars: [] });
+  });
+
+  it('strchr returns 0 when the character is missing', async () => {
+    const code = '#include <stdlib>\nint main() { return strchr("hello", 122); }';
+    expect(await compileAndRun(code)).to.deep.eq({ numbers: [0], chars: [] });
+  });
+
+  it('strdup makes a separate copy', async () => {
+    const code = '#include <stdlib>\nint main() { int s = "ab"; int d = strdup(s); d[0] = 67; print(d); print(s); return 0; }';
+    expect(await compileAndRun(code)).to.deep.eq({ numbers: [0], chars: ['C', 'b', 'a', 'b'] });
+  });
+});
+
 describe('Compiler errors', () => {
   it('Rejects non-constant global initializers', () => {
     expect(() => compile('int a = 1; int b = a; int main() { return b; }')).to.throw('Global initializer must be constant');
