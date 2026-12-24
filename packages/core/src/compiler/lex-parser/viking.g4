@@ -40,7 +40,11 @@ stmtBlock
 
 varDeclStmt
    : type ID '=' expr ';'
-   | type ID '[' DIGITS? ']' ('=' arrayExpr)? ';'
+   | type ID arrayDim+ ('=' arrayExpr)? ';'
+   ;
+
+arrayDim
+   : '[' DIGITS? ']'
    ;
 
 fnDeclStmt

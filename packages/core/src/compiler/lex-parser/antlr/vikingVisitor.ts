@@ -11,6 +11,7 @@ import { WhileStmtContext } from "./vikingParser";
 import { RetStmtContext } from "./vikingParser";
 import { StmtBlockContext } from "./vikingParser";
 import { VarDeclStmtContext } from "./vikingParser";
+import { ArrayDimContext } from "./vikingParser";
 import { FnDeclStmtContext } from "./vikingParser";
 import { TypeContext } from "./vikingParser";
 import { ParenExprContext } from "./vikingParser";
@@ -91,6 +92,13 @@ export interface vikingVisitor<Result> extends ParseTreeVisitor<Result> {
 	 * @return the visitor result
 	 */
 	visitVarDeclStmt?: (ctx: VarDeclStmtContext) => Result;
+
+	/**
+	 * Visit a parse tree produced by `vikingParser.arrayDim`.
+	 * @param ctx the parse tree
+	 * @return the visitor result
+	 */
+	visitArrayDim?: (ctx: ArrayDimContext) => Result;
 
 	/**
 	 * Visit a parse tree produced by `vikingParser.fnDeclStmt`.

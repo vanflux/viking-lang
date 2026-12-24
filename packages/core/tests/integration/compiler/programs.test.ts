@@ -213,6 +213,52 @@ describe('Pointers and strings', () => {
   });
 });
 
+describe('Multi-dimensional arrays', () => {
+  it('Reads and writes a 5 x 5 matrix', async () => {
+    const code = '#include <stdlib>\nint main() { int m[5][5]; int i = 0; while (i < 5) { int j = 0; while (j < 5) { m[i][j] = i * 10 + j; j++; } i++; } printf("%d %d %d", m[0][0], m[2][3], m[4][4]); }';
+    expect(await compileAndRun(code)).to.deep.eq({ numbers: [0, 23, 44], chars: [' ', ' '] });
+  });
+
+  it('Takes a nested initializer, row by row', async () => {
+    const code = '#include <stdlib>\nint main() { int m[2][3] = [[1, 2, 3], [4, 5]]; printf("%d %d %d", m[0][2], m[1][0], m[1][1]); }';
+    expect(await compileAndRun(code)).to.deep.eq({ numbers: [3, 4, 5], chars: [' ', ' '] });
+  });
+
+  it('Infers the first size and gives each row as a pointer', async () => {
+    const code = '#include <stdlib>\nint main() { int m[][2] = [[1, 2], [3, 4], [5, 6]]; int* row = m[2]; printf("%d %d", row[0], row[1]); }';
+    expect(await compileAndRun(code)).to.deep.eq({ numbers: [5, 6], chars: [' '] });
+  });
+
+  it('Zero-fills a global matrix', async () => {
+    const code = '#include <stdlib>\nint g[3][4] = [[1], [0, 7]]; int main() { printf("%d %d %d", g[0][0], g[1][1], g[2][3]); }';
+    expect(await compileAndRun(code)).to.deep.eq({ numbers: [1, 7, 0], chars: [' ', ' '] });
+  });
+
+  it('Stores strings in a char matrix', async () => {
+    const code = '#include <stdlib>\nint main() { char names[3][8]; strcpy(names[0], "ana"); strcpy(names[2], "carol"); printf("%s %s", names[0], names[2]); }';
+    expect(await compileAndRun(code)).to.deep.eq({ numbers: [], chars: [...'ana carol'] });
+  });
+
+  it('Packs a global char matrix in bytes', async () => {
+    const code = "#include <stdlib>\nchar words[2][4] = [['h', 'i'], ['y', 'o']]; int main() { printf(\"%s %s\", words[0], words[1]); }";
+    expect(await compileAndRun(code)).to.deep.eq({ numbers: [], chars: [...'hi yo'] });
+  });
+
+  it('Lays out three dimensions in row-major order', async () => {
+    const code = '#include <stdlib>\nint main() { int c[2][3][4]; c[1][2][3] = 42; int* flat = c[0][0]; printf("%d", flat[23]); }';
+    expect(await compileAndRun(code)).to.deep.eq({ numbers: [42], chars: [] });
+  });
+
+  it('Uses a matrix element as an index in a compound assignment', async () => {
+    const code = '#include <stdlib>\nint main() { int m[2][2] = [[0, 2], [1, 0]]; int p[3] = [5, 6, 7]; p[m[0][1]] += 10; printf("%d", p[2]); }';
+    expect(await compileAndRun(code)).to.deep.eq({ numbers: [17], chars: [] });
+  });
+
+  it('Rejects assigning to a whole row', () => {
+    expect(() => compile('int main() { int m[2][2]; m[0] = 1; return 0; }')).to.throw('Cannot assign to "m[0]"');
+  });
+});
+
 describe('Char type and literals', () => {
   it('char variables work like int', async () => {
     const code = "#include <stdlib>\nchar g = 'a'; int main() { char c = g + 1; printf(\"%c%d\", c, c); }";

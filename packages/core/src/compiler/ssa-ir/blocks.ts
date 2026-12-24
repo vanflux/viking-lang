@@ -1,8 +1,8 @@
-import { SSABranchInstruction, SSAInstruction } from "./instructions";
-import { SSAVariable } from "./values";
+import { SSABranchInstruction, SSAInstruction } from './instructions';
+import { SSAVariable } from './values';
 
 export class SSABlockArgument {
-  constructor(public variable: SSAVariable) {};
+  constructor(public variable: SSAVariable) {}
 
   public toString() {
     return `${this.variable.type} ${this.variable.toString()}`;
@@ -13,13 +13,13 @@ export class SSABlock {
   public instructions: SSAInstruction[] = [];
   public args: SSABlockArgument[] = [];
   public variables: SSAVariable[] = [];
-  public argsChangeHandlers: ((addedArg: SSABlockArgument)=>any)[] = [];
+  public argsChangeHandlers: ((addedArg: SSABlockArgument) => any)[] = [];
   public id: string;
 
   constructor(public name: string, public seq: number, public prev: SSABlock | undefined) {
     this.id = `${name}_${seq}`;
   }
-  
+
   public setArgs(args: SSABlockArgument[]) {
     args.forEach(arg => this.addArg(arg));
     return this;
@@ -49,7 +49,7 @@ export class SSABlock {
     return false;
   }
 
-  public getVar(id: string, isNew: boolean, isTemp=false): SSAVariable {
+  public getVar(id: string, isNew: boolean, isTemp = false): SSAVariable {
     const variable = this.variables.find(x => x.base === id);
     if (!variable) {
       // Search variables on previous blocks
@@ -86,6 +86,7 @@ export class SSABlock {
 
 export class SSABlockGenerationContext {
   public types = new Map<string, string>();
+  public dims = new Map<string, number[]>();
 
   constructor(public name: string, public blocks: SSABlock[] = []) {}
 

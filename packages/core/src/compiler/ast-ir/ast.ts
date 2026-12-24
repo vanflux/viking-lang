@@ -1,5 +1,5 @@
-import { EntryContext } from "../lex-parser";
-import { ASTStatement, externalStmtToAst } from "./statements";
+import { EntryContext } from '../lex-parser';
+import { ASTStatement, externalStmtToAst } from './statements';
 
 export type ASTProcessFunc<T = void> = (node: ASTNode, ctx?: T) => T;
 

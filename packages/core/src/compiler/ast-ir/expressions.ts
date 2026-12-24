@@ -1,6 +1,20 @@
-import { ParseTree } from "antlr4ts/tree/ParseTree";
-import { AddExprContext, AndExprContext, ArrayExprContext, AssignExprContext, EqExprContext, ExprContext, MulExprContext, OrExprContext, ParenExprContext, PostfixExprContext, RelExprContext, TermExprContext, UnaryExprContext } from "../lex-parser";
-import { ASTNode, ASTProcessFunc } from "./ast";
+import { ParseTree } from 'antlr4ts/tree/ParseTree';
+import {
+  AddExprContext,
+  AndExprContext,
+  ArrayExprContext,
+  AssignExprContext,
+  EqExprContext,
+  ExprContext,
+  MulExprContext,
+  OrExprContext,
+  ParenExprContext,
+  PostfixExprContext,
+  RelExprContext,
+  TermExprContext,
+  UnaryExprContext,
+} from '../lex-parser';
+import { ASTNode, ASTProcessFunc } from './ast';
 
 export interface ASTExpression extends ASTNode {}
 
@@ -130,12 +144,19 @@ export function expressionToAst(ctx: ParseTree): ASTExpression {
     } else if (text === 'true' || text === 'false') {
       return new ASTNumberLiteralExpression(text, text === 'true' ? 1 : 0);
     } else if (ctx.childCount > 1) {
-      return new ASTCallExpression(text, ctx.ID()!.text, ctx.expr().map(expressionToAst));
+      return new ASTCallExpression(
+        text,
+        ctx.ID()!.text,
+        ctx.expr().map(x => expressionToAst(x))
+      );
     } else {
       return new ASTVarReference(text, text);
     }
   } else if (ctx instanceof ArrayExprContext) {
-    return new ASTArrayLiteralExpression(ctx.text, ctx.expr().map(expressionToAst));
+    return new ASTArrayLiteralExpression(
+      ctx.text,
+      ctx.expr().map(x => expressionToAst(x))
+    );
   }
   throw new Error('Unknown expression: ' + ctx.text);
 }

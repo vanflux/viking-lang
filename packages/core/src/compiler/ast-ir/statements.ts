@@ -1,6 +1,6 @@
-import { ExternalStmtContext, StmtContext, VarDeclStmtContext } from "../lex-parser";
-import { ASTNode, ASTProcessFunc } from "./ast";
-import { ASTArrayLiteralExpression, ASTExpression, expressionToAst } from "./expressions";
+import { ExternalStmtContext, StmtContext, VarDeclStmtContext } from '../lex-parser';
+import { ASTNode, ASTProcessFunc } from './ast';
+import { ASTArrayLiteralExpression, ASTExpression, expressionToAst } from './expressions';
 
 export interface ASTStatement extends ASTNode {}
 
@@ -50,7 +50,14 @@ export class ASTVarDeclarationStatement implements ASTStatement {
 }
 
 export class ASTArrayDeclarationStatement implements ASTStatement {
-  constructor(public text: string, public type: string, public id: string, public size: number, public initExpressions: ASTExpression[]) {}
+  constructor(
+    public text: string,
+    public type: string,
+    public id: string,
+    public dims: number[],
+    public size: number,
+    public initExpressions: ASTExpression[]
+  ) {}
   process<T>(func: ASTProcessFunc<T>, ctx?: T) {
     ctx = func(this, ctx);
     this.initExpressions.forEach(x => x.process(func, ctx));
@@ -66,7 +73,13 @@ export class ASTReturnStatement implements ASTStatement {
 }
 
 export class ASTFunctionDeclarationStatement implements ASTStatement {
-  constructor(public text: string, public type: string, public id: string, public args: ASTFunctionArgument[], public stmts: ASTStatement[]) {}
+  constructor(
+    public text: string,
+    public type: string,
+    public id: string,
+    public args: ASTFunctionArgument[],
+    public stmts: ASTStatement[]
+  ) {}
   process<T>(func: ASTProcessFunc<T>, ctx?: T) {
     ctx = func(this, ctx);
     this.stmts.forEach(x => x.process(func, ctx));
@@ -83,9 +96,15 @@ export class ASTExternalStatement implements ASTStatement {
 
 export function externalStmtToAst(ctx: ExternalStmtContext): ASTStatement[] {
   if (ctx.fnDeclStmt()) {
-    const types = ctx.fnDeclStmt()!.type().map(x => x.text);
-    const ids = ctx.fnDeclStmt()!.ID().map(x => x.text);
-    const args = types.slice(1).map<ASTFunctionArgument>((type, i) => ({ type, id: ids[i+1] }));
+    const types = ctx
+      .fnDeclStmt()!
+      .type()
+      .map(x => x.text);
+    const ids = ctx
+      .fnDeclStmt()!
+      .ID()
+      .map(x => x.text);
+    const args = types.slice(1).map<ASTFunctionArgument>((type, i) => ({ type, id: ids[i + 1] }));
     const stmts = statementToAst(ctx.fnDeclStmt()!.stmt());
     return [new ASTFunctionDeclarationStatement(ctx.text, types[0], ids[0], args, stmts)];
   } else if (ctx.varDeclStmt()) {
@@ -105,7 +124,10 @@ export function statementToAst(ctx: StmtContext): ASTStatement[] {
     const bodyStatements = statementToAst(ctx.whileStmt()!.stmt());
     return [new ASTWhileStatement(ctx.text, conditionExpression, bodyStatements)];
   } else if (ctx.stmtBlock()) {
-    return ctx.stmtBlock()!.stmt().flatMap(statementToAst);
+    return ctx
+      .stmtBlock()!
+      .stmt()
+      .flatMap(x => statementToAst(x));
   } else if (ctx.expr()) {
     return [new ASTExpressionStatement(ctx.text, expressionToAst(ctx.expr()!))];
   } else if (ctx.varDeclStmt()) {
@@ -123,14 +145,29 @@ export function varDeclToAst(ctx: VarDeclStmtContext): ASTStatement {
   if (ctx.expr()) {
     return new ASTVarDeclarationStatement(ctx.text, type, id, expressionToAst(ctx.expr()!));
   }
-  let initExpressions: ASTExpression[] = [];
-  if (ctx.arrayExpr()) {
-    const init = expressionToAst(ctx.arrayExpr()!);
-    if (!(init instanceof ASTArrayLiteralExpression)) throw new Error(`Array "${id}" must be initialized with an array literal`);
-    initExpressions = init.expressions;
-  }
-  const size = ctx.DIGITS() ? Number(ctx.DIGITS()!.text) : initExpressions.length;
-  if (size < 1) throw new Error(`Array "${id}" must have a size of at least 1`);
-  if (initExpressions.length > size) throw new Error(`Array "${id}" has more initializers than its size`);
-  return new ASTArrayDeclarationStatement(ctx.text, type, id, size, initExpressions);
+  const dims = ctx.arrayDim().map(dim => (dim.DIGITS() ? Number(dim.DIGITS()!.text) : 0));
+  const init = ctx.arrayExpr() ? expressionToAst(ctx.arrayExpr()!) : undefined;
+  if (dims[0] === 0 && init instanceof ASTArrayLiteralExpression) dims[0] = init.expressions.length;
+  if (dims.some(dim => dim < 1)) throw new Error(`Array "${id}" must have a size of at least 1 in every dimension`);
+  const initExpressions: ASTExpression[] = [];
+  const place = (expression: ASTExpression, depth: number, offset: number) => {
+    if (depth === dims.length) {
+      initExpressions[offset] = expression;
+      return;
+    }
+    if (!(expression instanceof ASTArrayLiteralExpression))
+      throw new Error(`Array "${id}" needs ${dims.length} levels of brackets in its initializer`);
+    if (expression.expressions.length > dims[depth]) throw new Error(`Array "${id}" has more initializers than its size`);
+    const stride = dims.slice(depth + 1).reduce((a, b) => a * b, 1);
+    expression.expressions.forEach((item, i) => place(item, depth + 1, offset + i * stride));
+  };
+  if (init) place(init, 0, 0);
+  return new ASTArrayDeclarationStatement(
+    ctx.text,
+    type,
+    id,
+    dims,
+    dims.reduce((a, b) => a * b, 1),
+    initExpressions
+  );
 }

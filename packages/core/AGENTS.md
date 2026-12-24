@@ -87,6 +87,17 @@ tests/
    - Arrays and pointers hold an address. `x[i]` is the element at `x + i * size`, where `size` comes from the type of
      `x`: 1 for `char*`, 2 otherwise, including a plain `int` holding an address. `*p` is `p[0]`. `p + n` and `p - n`
      are scaled the same way, and `p - q` counts elements.
+   - Multi-dimensional arrays are one row-major block. The AST only records syntax: an array declaration keeps its
+     `dims` and total `size`, nested initializers are placed at row-major positions (`initExpressions` may have holes),
+     and `m[i][j]` stays two nested `ASTArrayAccessExpression`s. SSA keeps each array's sizes
+     (`SSABlockGenerationContext.dims` for locals, `SSAGlobal.dims` for globals; a scalar declaration or parameter with
+     the same name removes the entry). Each `[index]` is computed on its own: `rowSizes` in `ssa.ts` gives the sizes
+     left in one element of `x`, and `x[i]` is at `x + i * elementSize * product(rowSizes(x))`. When that element is
+     still a row, the access returns its address (no load) and has the type of `x`. So for `int m[4][5]`, `m[i]` is
+     `m + i * 10` and `m[i][j]` loads at `m[i] + j * 2`.
+   - The SSA lowering is a direct translation with no optimizations: every index emits `index * size` and an add, even
+     for literals, 0 or a size of 1 (`a[0]` is `_T = 0`, `_T * 2`, `a0 + …`), and `p - q` always divides by the element
+     size. Constant folding and cheaper forms (shifts, adds) belong to a later optimization pass, which does not exist yet.
    - `a == b` becomes `(a - b) <u 1`, `a != b` becomes `0 <u (a - b)`, and `&&`/`||` become `&`/`|` of `0 <u x` on
      both sides: there are no new blocks inside expressions, so **both sides of `&&` and `||` always run** (no
      short-circuit).
@@ -157,6 +168,9 @@ Compiled end-to-end today:
   0, and both sides of `&&`/`||` always run), unary `-` and `*`, `++`/`--` before or after, `= += -= *= /=`
 - local arrays: `int a[10];`, `char s[4] = ['h', 'i', 0];`, `int a[] = [1, 2, 3];`. Elements without an initializer are
   **not** zeroed.
+- multi-dimensional arrays, local or global: `int m[5][5];`, `int m[][2] = [[1, 2], [3, 4]];`, `char names[3][8];`.
+  `m[i][j]` reads and writes an element, `m[i]` is a pointer to row `i`. Only the first size can be left out. There is
+  no `int m[][5]` parameter: pass `m[0]` (an `int*`) and index it by hand
 - indexing `x[i]`, `*p`, assignment through them, and pointer arithmetic; negative indexes work (`p[-1]`)
 - globals: `int g = 5;`, `int t[4] = [1, -2];`, `char s[4] = ['a'];` (zero-filled). Initializers must be constants.
 - strings: `"..."` is a `char*` to its bytes and an ending 0, so `s[i]` reads one character
@@ -195,7 +209,7 @@ Identifiers cannot contain `_` (lexer `ID` rule). The compiler relies on that: t
   SSA, the generated asm and the simulation output.
 - The assembler tests compare against hex produced by the official Viking assembler. Treat those expected strings as
   ground truth; don't update them to match new output.
-- All tests should pass (169 today), and `npx tsc --noEmit` should be clean, before you finish a change. Programs that use
+- All tests should pass (178 today), and `npx tsc --noEmit` should be clean, before you finish a change. Programs that use
   `malloc`/`free` must start with `#include <stdlib>`.
 
 ## Operations
@@ -220,6 +234,12 @@ The reference is the *Viking CPU - Manual de referência v0.5*. Every operation 
 
 ## Gotchas
 
+- **Never optimize in the SSA lowering.** `ssa.ts` must translate each operation directly, the same way every time. A
+  past mistake: the address math had `if`s that folded constant indexes (`a[0][1]` became `a0 + 2`), skipped the add for
+  index 0, skipped the multiply for `char`, wrote `* 2` as `x + x`, and only divided `p - q` for word pointers. Each
+  looked small, but together they made the lowering hard to follow and the SSA output different for the same operation.
+  They were removed: an index is always `index * size` plus an add. Any optimization (constant folding, shifts instead
+  of `mul`, removing repeated work) goes in a separate pass after SSA is built, which does not exist yet.
 - `Compiler.compile` throws `CompilerSyntaxError` (`issues: { line, column, message }[]`) on any lexer or parser error.
   Lines are relative to the user program, not to the prepended libraries.
 - `Simulation.run()` yields to the event loop about every 16 ms even with a step interval of 0. Keep it that way: without

@@ -7,16 +7,17 @@ export { vikingParser as Parser } from './antlr/vikingParser';
 export const KEYWORDS: NamedDoc[] = [
   {
     name: 'int',
-    signature: 'int name = value;\nint name[size];\nint* pointer;\nint name(int param, ...) { ... }',
-    description: 'A 16-bit integer: a variable, an array, a pointer (`int*`) or the return type of a function.',
+    signature: 'int name = value;\nint name[size];\nint name[rows][columns];\nint* pointer;\nint name(int param, ...) { ... }',
+    description:
+      'A 16-bit integer: a variable, an array (any number of dimensions, `m[i][j]`), a pointer (`int*`) or the return type of a function.',
     example: 'int count = 0;\nint values[4] = [1, 2];\nint* p = values;\nint twice(int x) {\n  return x * 2;\n}',
   },
   {
     name: 'char',
-    signature: "char name = 'a';\nchar name[size];\nchar* string = \"...\";",
+    signature: 'char name = \'a\';\nchar name[size];\nchar* string = "...";',
     description:
       "A character. In arrays, strings and behind a `char*` it takes 1 byte; a `char` variable works like an `int`. `'a'` is the code of `a`, and `'\\n'`, `'\\t'`, `'\\0'`... work too.",
-    example: "char* message = \"hi\";\nchar buffer[8];\nchar upper = message[0] - 32;",
+    example: 'char* message = "hi";\nchar buffer[8];\nchar upper = message[0] - 32;',
   },
   {
     name: 'true',
