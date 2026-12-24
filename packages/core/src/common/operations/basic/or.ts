@@ -1,5 +1,5 @@
 import { Simulation } from '../../../simulator';
-import { BasicOperation } from '../operation';
+import { BasicOperation, Doc } from '../operation';
 
 export class B_Or extends BasicOperation {
   getName() {
@@ -7,6 +7,13 @@ export class B_Or extends BasicOperation {
   }
   getOpcode() {
     return 0x1000;
+  }
+  getDoc(): Doc {
+    return {
+      signature: 'or rst, rsa, rsb\nor rst, imm',
+      description: 'Bitwise OR. The immediate form is zero-extended (0 to 255).',
+      example: 'or r1, r2, r3\nor r1, 0x80',
+    };
   }
   getMaxImmediate() {
     return 255;

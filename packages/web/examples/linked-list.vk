@@ -1,3 +1,5 @@
+#include <stdlib>
+
 int main() {
   int head = 0;
   int i = 1;

@@ -1,5 +1,5 @@
 import { Simulation } from '../../../simulator';
-import { BasicOperation } from '../operation';
+import { BasicOperation, Doc } from '../operation';
 
 export class B_Ldr extends BasicOperation {
   getName() {
@@ -7,6 +7,13 @@ export class B_Ldr extends BasicOperation {
   }
   getOpcode() {
     return 0x8000;
+  }
+  getDoc(): Doc {
+    return {
+      signature: 'ldr rst, imm',
+      description: 'Loads a sign-extended 8-bit immediate (-128 to 127) into rst. Prefer `ldi`, which takes any value or label.',
+      example: 'ldr r1, 42',
+    };
   }
   getMaxImmediate() {
     return 255;

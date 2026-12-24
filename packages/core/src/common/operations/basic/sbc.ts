@@ -1,5 +1,5 @@
 import { Simulation } from '../../../simulator';
-import { BasicOperation } from '../operation';
+import { BasicOperation, Doc } from '../operation';
 
 export class B_Sbc extends BasicOperation {
   getName() {
@@ -7,6 +7,13 @@ export class B_Sbc extends BasicOperation {
   }
   getOpcode() {
     return 0x6001;
+  }
+  getDoc(): Doc {
+    return {
+      signature: 'sbc rst, rsa, rsb',
+      description: 'Subtracts rsb and the carry (borrow) from rsa. Used to chain multi-word subtractions.',
+      example: 'sub r1, r1, r3\nsbc r2, r2, r4',
+    };
   }
   affectsCarry() {
     return true;

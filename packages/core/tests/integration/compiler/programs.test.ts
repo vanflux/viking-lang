@@ -1,6 +1,4 @@
 import { expect } from 'chai';
-import { ArchitectureManager } from '../../../src/common';
-import { CodeGen, Compiler } from '../../../src/compiler';
 import { cProgram1 } from '../../fixtures/c-programs/cProgram1';
 import { cProgram2 } from '../../fixtures/c-programs/cProgram2';
 import { cProgram3 } from '../../fixtures/c-programs/cProgram3';
@@ -48,7 +46,7 @@ describe('Compiler errors', () => {
   });
 
   it('Rejects functions defined twice', () => {
-    expect(() => compile('int malloc(int n) { return 0; } int main() { return 0; }')).to.throw('defined twice');
+    expect(() => compile('#include <stdlib>\nint malloc(int n) { return 0; } int main() { return 0; }')).to.throw('defined twice');
   });
 
   it('Reports syntax errors with the line of the user program', () => {
@@ -57,10 +55,19 @@ describe('Compiler errors', () => {
     expect(() => compile('int main() {\n  return 1 $ 2;\n}')).to.throw('Syntax error at 2:12');
   });
 
-  it('Compiles without the stdlib when asked', () => {
-    const architecture = ArchitectureManager.getViking16Arch();
-    const { code } = new Compiler(architecture, new CodeGen()).compile('int main() { return 1; }', { stdlib: false });
-    expect(code).not.to.contain('malloc');
+  it('Includes the stdlib only when asked', () => {
+    expect(compile('int main() { return 1; }').code).not.to.contain('malloc');
+    expect(compile('#include <stdlib>\nint main() { return 1; }').code).to.contain('malloc');
+    expect(() => compile('int main() { return malloc(1); }')).to.throw();
+  });
+
+  it('Reports syntax errors with the line of the user program after an include', () => {
+    expect(() => compile('#include <stdlib>\n#include <stdlib>\nint main() {\n  return 1\n}')).to.throw('Syntax error at 5:1');
+  });
+
+  it('Rejects unknown libraries and directives', () => {
+    expect(() => compile('#include <stdio>\nint main() { return 0; }')).to.throw("Syntax error at 1:1: unknown library 'stdio'");
+    expect(() => compile('int main() { return 0; }\n  #define X 1')).to.throw("Syntax error at 2:3: invalid preprocessor directive '#define X 1'");
   });
 });
 

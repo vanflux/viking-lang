@@ -1,5 +1,5 @@
 import { Simulation } from '../../../simulator';
-import { BasicOperation } from '../operation';
+import { BasicOperation, Doc } from '../operation';
 
 export class B_Adc extends BasicOperation {
   getName() {
@@ -7,6 +7,13 @@ export class B_Adc extends BasicOperation {
   }
   getOpcode() {
     return 0x5001;
+  }
+  getDoc(): Doc {
+    return {
+      signature: 'adc rst, rsa, rsb',
+      description: 'Adds two registers plus the carry. Sets the carry on unsigned overflow. Used to chain multi-word additions.',
+      example: 'add r1, r1, r3\nadc r2, r2, r4',
+    };
   }
   affectsCarry() {
     return true;

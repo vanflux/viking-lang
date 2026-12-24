@@ -1,5 +1,5 @@
 import type { Monaco } from './monaco';
-import { ArchitectureManager, OperationsManager } from '@vanflux/viking-core';
+import { ArchitectureManager, BUILTINS, DIRECTIVES, Doc, KEYWORDS, LIBRARIES, OperationsManager } from '@vanflux/viking-core';
 
 export const ASM_LANGUAGE = 'vikingAsm';
 export const VIKING_LANGUAGE = 'vikingLang';
@@ -23,28 +23,144 @@ const escapes = /\\(?:[abfnrtv\\"']|x[0-9A-Fa-f]{1,4}|u[0-9A-Fa-f]{4}|U[0-9A-Fa-
 
 let configured = false;
 
+const docMarkdown = (language: string, { signature, description, example }: Doc, note?: string) => ({
+  value: [`\`\`\`${language}\n${signature}\n\`\`\``, description, note, `**Example**\n\`\`\`${language}\n${example}\n\`\`\``]
+    .filter(Boolean)
+    .join('\n\n'),
+});
+
 export function setupMonaco(monaco: Monaco, portSymbols: string[]) {
   if (configured) return;
   configured = true;
 
   const operations = OperationsManager.getOperationNames();
   const registers = ArchitectureManager.getViking16Arch().getRegisterNames();
-  const keywords = ['int', 'if', 'else', 'while', 'return'];
-  const builtins = ['malloc', 'free', 'heapstart'];
+  const keywords = KEYWORDS.map(doc => doc.name);
+  const libraryFunctions = Object.values(LIBRARIES).flatMap(library => library.functions);
+  const builtins = [...BUILTINS, ...libraryFunctions].map(doc => doc.name);
 
-  const { Keyword, Function: FunctionKind, Constant, Variable } = monaco.languages.CompletionItemKind;
+  const { Keyword, Function: FunctionKind, Constant, Variable, Module } = monaco.languages.CompletionItemKind;
+  const pseudoNote = 'Pseudo operation, expanded by the assembler.';
 
-  const registerCompletions = (language: string, groups: { names: string[]; kind: number }[]) => {
-    monaco.languages.registerCompletionItemProvider(language, {
-      provideCompletionItems: (model, position) => {
-        const { startColumn, endColumn } = model.getWordUntilPosition(position);
-        const range = new monaco.Range(position.lineNumber, startColumn, position.lineNumber, endColumn);
+  monaco.languages.registerHoverProvider(ASM_LANGUAGE, {
+    provideHover: (model, position) => {
+      const word = model.getWordAtPosition(position);
+      if (!word || !operations.includes(word.word)) return null;
+      const operation = OperationsManager.getOperationByName(word.word);
+      return {
+        range: new monaco.Range(position.lineNumber, word.startColumn, position.lineNumber, word.endColumn),
+        contents: [docMarkdown(ASM_LANGUAGE, operation.getDoc(), operation.isPseudo() ? pseudoNote : undefined)],
+      };
+    },
+  });
+
+  monaco.languages.registerCompletionItemProvider(ASM_LANGUAGE, {
+    provideCompletionItems: (model, position) => {
+      const { startColumn, endColumn } = model.getWordUntilPosition(position);
+      const range = new monaco.Range(position.lineNumber, startColumn, position.lineNumber, endColumn);
+      return {
+        suggestions: [
+          ...operations.map(name => {
+            const operation = OperationsManager.getOperationByName(name);
+            const doc = operation.getDoc();
+            return {
+              label: name,
+              insertText: name,
+              kind: FunctionKind,
+              detail: doc.signature.split('\n')[0],
+              documentation: docMarkdown(ASM_LANGUAGE, doc, operation.isPseudo() ? pseudoNote : undefined),
+              range,
+            };
+          }),
+          ...registers.map(name => ({ label: name, insertText: name, kind: Variable, detail: 'register', range })),
+          ...portSymbols.map(name => ({ label: name, insertText: name, kind: Constant, detail: 'IO port', range })),
+        ],
+      };
+    },
+  });
+
+  monaco.languages.registerHoverProvider(VIKING_LANGUAGE, {
+    provideHover: (model, position) => {
+      const word = model.getWordAtPosition(position);
+      if (!word) return null;
+      const range = new monaco.Range(position.lineNumber, word.startColumn, position.lineNumber, word.endColumn);
+      const library = Object.keys(LIBRARIES).find(name => LIBRARIES[name].functions.some(doc => doc.name === word.word));
+      if (library) {
+        const doc = LIBRARIES[library].functions.find(doc => doc.name === word.word)!;
+        return { range, contents: [docMarkdown(VIKING_LANGUAGE, doc, `Needs \`#include <${library}>\`.`)] };
+      }
+      if (LIBRARIES[word.word]) return { range, contents: [docMarkdown(VIKING_LANGUAGE, LIBRARIES[word.word])] };
+      const doc = [...KEYWORDS, ...BUILTINS, ...DIRECTIVES].find(doc => doc.name === word.word || doc.name === `#${word.word}`);
+      if (!doc) return null;
+      return { range, contents: [docMarkdown(VIKING_LANGUAGE, doc)] };
+    },
+  });
+
+  monaco.languages.registerCompletionItemProvider(VIKING_LANGUAGE, {
+    triggerCharacters: ['#', '<'],
+    provideCompletionItems: (model, position) => {
+      const before = model.getLineContent(position.lineNumber).slice(0, position.column - 1);
+      const typed = before.match(/#?\w*$/)![0];
+      const range = new monaco.Range(position.lineNumber, position.column - typed.length, position.lineNumber, position.column);
+
+      if (/#include\s*<\w*$/.test(before)) {
         return {
-          suggestions: groups.flatMap(({ names, kind }) => names.map(name => ({ label: name, insertText: name, kind, range }))),
+          suggestions: Object.keys(LIBRARIES).map(name => ({
+            label: name,
+            insertText: name,
+            kind: Module,
+            detail: LIBRARIES[name].signature,
+            documentation: docMarkdown(VIKING_LANGUAGE, LIBRARIES[name]),
+            range,
+          })),
         };
-      },
-    });
-  };
+      }
+      if (/^\s*#\w*$/.test(before)) {
+        return {
+          suggestions: DIRECTIVES.map(doc => ({
+            label: doc.name,
+            insertText: doc.name,
+            kind: Keyword,
+            detail: doc.signature,
+            documentation: docMarkdown(VIKING_LANGUAGE, doc),
+            range,
+          })),
+        };
+      }
+      if (typed.startsWith('#')) return { suggestions: [] };
+
+      return {
+        suggestions: [
+          ...KEYWORDS.map(doc => ({
+            label: doc.name,
+            insertText: doc.name,
+            kind: Keyword,
+            detail: doc.signature.split('\n')[0],
+            documentation: docMarkdown(VIKING_LANGUAGE, doc),
+            range,
+          })),
+          ...BUILTINS.map(doc => ({
+            label: doc.name,
+            insertText: doc.name,
+            kind: Constant,
+            detail: doc.signature,
+            documentation: docMarkdown(VIKING_LANGUAGE, doc),
+            range,
+          })),
+          ...Object.keys(LIBRARIES).flatMap(library =>
+            LIBRARIES[library].functions.map(doc => ({
+              label: doc.name,
+              insertText: doc.name,
+              kind: FunctionKind,
+              detail: doc.signature,
+              documentation: docMarkdown(VIKING_LANGUAGE, doc, `Needs \`#include <${library}>\`.`),
+              range,
+            }))
+          ),
+        ],
+      };
+    },
+  });
 
   monaco.languages.register({ id: ASM_LANGUAGE });
   monaco.languages.setLanguageConfiguration(ASM_LANGUAGE, { comments: { lineComment: '//' } });
@@ -73,11 +189,6 @@ export function setupMonaco(monaco: Monaco, portSymbols: string[]) {
       ...stringRules,
     },
   } as Parameters<typeof monaco.languages.setMonarchTokensProvider>[1]);
-  registerCompletions(ASM_LANGUAGE, [
-    { names: operations, kind: FunctionKind },
-    { names: registers, kind: Variable },
-    { names: portSymbols, kind: Constant },
-  ]);
 
   monaco.languages.register({ id: VIKING_LANGUAGE });
   monaco.languages.setLanguageConfiguration(VIKING_LANGUAGE, {
@@ -98,18 +209,19 @@ export function setupMonaco(monaco: Monaco, portSymbols: string[]) {
     escapes,
     tokenizer: {
       root: [
+        [/^\s*#\w+/, { token: 'operation', next: '@directive' }],
         [/\d+/, 'number'],
         [/[a-zA-Z]+\d*/, { cases: { '@keywords': 'operation', '@builtins': 'port', '@default': 'symbol' } }],
         [/[{}()[\]]/, '@brackets'],
         ...stringStart,
       ],
+      directive: [
+        [/<\w+>/, 'string'],
+        [/$/, '', '@pop'],
+      ],
       ...stringRules,
     },
   } as Parameters<typeof monaco.languages.setMonarchTokensProvider>[1]);
-  registerCompletions(VIKING_LANGUAGE, [
-    { names: keywords, kind: Keyword },
-    { names: builtins, kind: FunctionKind },
-  ]);
 
   monaco.editor.defineTheme(THEME, {
     base: 'vs-dark',

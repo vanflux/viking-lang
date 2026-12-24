@@ -1,5 +1,5 @@
 import { Simulation } from '../../../simulator';
-import { BasicOperation } from '../operation';
+import { BasicOperation, Doc } from '../operation';
 
 export class B_Lsr extends BasicOperation {
   getName() {
@@ -7,6 +7,13 @@ export class B_Lsr extends BasicOperation {
   }
   getOpcode() {
     return 0xa000;
+  }
+  getDoc(): Doc {
+    return {
+      signature: 'lsr rst, rsa',
+      description: 'Logical shift right by one bit. The bit shifted out goes to the carry.',
+      example: 'lsr r1, r1',
+    };
   }
   affectsCarry() {
     return true;

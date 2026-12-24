@@ -1,5 +1,6 @@
 export function cProgram15() {
   return `
+  #include <stdlib>
   int push(int head, int v) {
     int node = malloc(2);
     node[0] = v;

@@ -1,5 +1,5 @@
 import { Simulation } from '../../../simulator';
-import { BasicOperation } from '../operation';
+import { BasicOperation, Doc } from '../operation';
 
 export class B_Bez extends BasicOperation {
   getName() {
@@ -7,6 +7,14 @@ export class B_Bez extends BasicOperation {
   }
   getOpcode() {
     return 0xc000;
+  }
+  getDoc(): Doc {
+    return {
+      signature: 'bez rcond, raddr\nbez rcond, label\nbez rcond, offset',
+      description:
+        'Branches when rcond is zero: to the address in raddr, to a label, or by a byte offset counted from the next instruction.',
+      example: 'bez r1, done\nbez r1, 4',
+    };
   }
   supportR() {
     return true;

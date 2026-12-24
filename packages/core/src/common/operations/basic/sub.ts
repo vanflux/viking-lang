@@ -1,5 +1,5 @@
 import { Simulation } from '../../../simulator';
-import { BasicOperation } from '../operation';
+import { BasicOperation, Doc } from '../operation';
 import { signedToUnsigned } from '../../utils';
 
 export class B_Sub extends BasicOperation {
@@ -8,6 +8,13 @@ export class B_Sub extends BasicOperation {
   }
   getOpcode() {
     return 0x6000;
+  }
+  getDoc(): Doc {
+    return {
+      signature: 'sub rst, rsa, rsb\nsub rst, imm',
+      description: 'Subtracts rsb from rsa, or a sign-extended immediate from rst. The carry is set when it borrows.',
+      example: 'sub r1, r2, r3\nsub sp, 2',
+    };
   }
   affectsCarry() {
     return true;

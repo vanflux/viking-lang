@@ -20,6 +20,7 @@ import {
   ASTVarReference,
   ASTWhileStatement,
 } from '../ast-ir';
+import { NamedDoc } from '../../common';
 import { SSABlock, SSABlockArgument, SSABlockGenerationContext } from './blocks';
 import {
   SSABinaryInstruction,
@@ -50,6 +51,15 @@ export interface SSAGlobal {
 }
 
 export const HEAP_START_BUILTIN = 'heapstart';
+
+export const BUILTINS: NamedDoc[] = [
+  {
+    name: HEAP_START_BUILTIN,
+    signature: 'heapstart',
+    description: 'Address of the first free word after the program and its globals, where the heap begins.',
+    example: 'int p = heapstart;\np[0] = 7;',
+  },
+];
 
 export class SSA {
   public allBlocks: SSABlock[] = [];

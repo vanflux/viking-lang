@@ -1,5 +1,5 @@
 import { Simulation } from '../../../simulator';
-import { BasicOperation } from '../operation';
+import { BasicOperation, Doc } from '../operation';
 
 export class B_Xor extends BasicOperation {
   getName() {
@@ -7,6 +7,13 @@ export class B_Xor extends BasicOperation {
   }
   getOpcode() {
     return 0x2000;
+  }
+  getDoc(): Doc {
+    return {
+      signature: 'xor rst, rsa, rsb\nxor rst, imm',
+      description: 'Bitwise XOR. The immediate is sign-extended, so `xor r1, -1` inverts every bit.',
+      example: 'xor r1, r2, r3\nxor r1, 1',
+    };
   }
   supportR() {
     return true;

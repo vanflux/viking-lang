@@ -1,5 +1,5 @@
 import { Simulation } from '../../../simulator';
-import { BasicOperation } from '../operation';
+import { BasicOperation, Doc } from '../operation';
 
 export class B_Ror extends BasicOperation {
   getName() {
@@ -7,6 +7,13 @@ export class B_Ror extends BasicOperation {
   }
   getOpcode() {
     return 0xa002;
+  }
+  getDoc(): Doc {
+    return {
+      signature: 'ror rst, rsa',
+      description: 'Rotates right by one bit through the carry: the carry enters the top bit and the low bit becomes the carry.',
+      example: 'ror r1, r1',
+    };
   }
   affectsCarry() {
     return true;

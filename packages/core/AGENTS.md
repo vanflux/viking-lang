@@ -60,9 +60,12 @@ tests/
 
 ## Compiler pipeline (`src/compiler`)
 
-`Compiler.compile(source, { stdlib = true })` → `{ code: string }` (Viking assembly). Unless `stdlib: false`,
-the stdlib prelude (`stdlib/prelude.ts`) is prepended to the source. The stages are:
+`Compiler.compile(source)` → `{ code: string }` (Viking assembly). The stages are:
 
+0. **Preprocess** (`preprocessor.ts`): every line starting with `#` is a directive. Only `#include <name>` exists;
+   `name` is a key of `LIBRARIES` (`stdlib` → `stdlib/prelude.ts`). Directive lines become empty lines, and each
+   included library is prepended once, so syntax error lines are shifted back by `headerLines`. Unknown libraries
+   and directives throw `CompilerSyntaxError`.
 1. **Lex/parse**: ANTLR4 (`antlr4ts`). The grammar is `lex-parser/viking.g4`. The files in `lex-parser/antlr/` are
    **generated**: never hand-edit them; edit the grammar and run `npm run gen-parser`.
 2. **AST** (`ast-ir/`): `Ast` wraps parse-tree contexts into `AST*Statement` / `AST*Expression` classes.
@@ -128,11 +131,11 @@ Compiled end-to-end today (`int` is the only type):
 - local arrays: `int a[10];`, `int a[4] = [1, 2];`, `int a[] = [1, 2, 3];`. Elements without an initializer are **not** zeroed.
 - indexing `x[i]` and `x[i] = v` on any int holding an address; negative indexes work (`p[-1]`)
 - globals: `int g = 5;`, `int t[4] = [1, -2];` (zero-filled). Initializers must be constants.
-- stdlib prelude (`src/compiler/stdlib/prelude.ts`, written in viking-lang):
+- stdlib (`#include <stdlib>`, source in `src/compiler/stdlib/prelude.ts`, written in viking-lang):
   - `malloc(nWords)` returns a pointer, or 0 when the heap (capped below `0x8000`) is exhausted
   - `free(p)` (`free(0)` is a no-op)
   - first-fit free list with splitting and no coalescing. `p[-1]` holds the block size in words
-  - reserved names: `malloc`, `free`, `heapfree`, `heaptop`
+  - reserved names when included: `malloc`, `free`, `heapfree`, `heaptop`
 
 Not implemented yet (these throw):
 - strings (and array literals outside initializers)
@@ -154,8 +157,8 @@ Identifiers cannot contain `_` (lexer `ID` rule). The compiler relies on that: t
   SSA, the generated asm and the simulation output.
 - The assembler tests compare against hex produced by the official Viking assembler. Treat those expected strings as
   ground truth; don't update them to match new output.
-- All tests should pass (128 today), and `npx tsc --noEmit` should be clean, before you finish a change. Every
-  program test also compiles the stdlib prelude, so a codegen regression often shows up in all of them at once.
+- All tests should pass (130 today), and `npx tsc --noEmit` should be clean, before you finish a change. Programs that use
+  `malloc`/`free` must start with `#include <stdlib>`.
 
 ## Operations
 
@@ -180,7 +183,7 @@ The reference is the *Viking CPU - Manual de referência v0.5*. Every operation 
 ## Gotchas
 
 - `Compiler.compile` throws `CompilerSyntaxError` (`issues: { line, column, message }[]`) on any lexer or parser error.
-  Lines are relative to the user program, not to the prepended prelude.
+  Lines are relative to the user program, not to the prepended libraries.
 - `Simulation.run()` yields to the event loop about every 16 ms even with a step interval of 0. Keep it that way: without
   it an infinite loop freezes the browser tab and can never be stopped.
 - Instruction encoding and simulator behaviour live together in each `common/operations/basic/*.ts` class. Adding

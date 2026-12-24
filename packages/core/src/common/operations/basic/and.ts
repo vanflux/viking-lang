@@ -1,5 +1,5 @@
 import { Simulation } from '../../../simulator';
-import { BasicOperation } from '../operation';
+import { BasicOperation, Doc } from '../operation';
 
 export class B_And extends BasicOperation {
   getName() {
@@ -7,6 +7,13 @@ export class B_And extends BasicOperation {
   }
   getOpcode() {
     return 0x0000;
+  }
+  getDoc(): Doc {
+    return {
+      signature: 'and rst, rsa, rsb\nand rst, imm',
+      description: 'Bitwise AND. The immediate form is zero-extended (0 to 255).',
+      example: 'and r1, r2, r3\nand r1, 0xff',
+    };
   }
   getMaxImmediate() {
     return 255;

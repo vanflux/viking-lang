@@ -1,5 +1,5 @@
 import { Simulation } from '../../../simulator';
-import { BasicOperation } from '../operation';
+import { BasicOperation, Doc } from '../operation';
 import { signedToUnsigned } from '../../utils';
 
 export class B_Sltu extends BasicOperation {
@@ -8,6 +8,13 @@ export class B_Sltu extends BasicOperation {
   }
   getOpcode() {
     return 0x4000;
+  }
+  getDoc(): Doc {
+    return {
+      signature: 'sltu rst, rsa, rsb\nsltu rst, imm',
+      description: 'Set if less than (unsigned): rst becomes 1 when rsa < rsb (or rst < imm), else 0.',
+      example: 'sltu r1, r2, r3\nsltu r1, 1',
+    };
   }
   supportR() {
     return true;

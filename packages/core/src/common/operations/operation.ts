@@ -1,10 +1,21 @@
 import { Simulation } from '../../simulator';
 
+export interface Doc {
+  signature: string;
+  description: string;
+  example: string;
+}
+
+export interface NamedDoc extends Doc {
+  name: string;
+}
+
 export type Operation = BasicOperation | PseudoOperation;
 
 export abstract class BasicOperation {
   abstract getName(): string;
   abstract getOpcode(): number;
+  abstract getDoc(): Doc;
   isPseudo() {
     return false;
   }
@@ -21,9 +32,12 @@ export abstract class BasicOperation {
 }
 
 export class PseudoOperation {
-  constructor(private name: string) {}
+  constructor(private name: string, private doc: Doc) {}
   getName() {
     return this.name;
+  }
+  getDoc() {
+    return this.doc;
   }
   isPseudo() {
     return true;

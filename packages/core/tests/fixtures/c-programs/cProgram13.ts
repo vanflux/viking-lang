@@ -1,5 +1,6 @@
 export function cProgram13() {
   return `
+  #include <stdlib>
   int main() {
     int a = malloc(3);
     int b = malloc(2);

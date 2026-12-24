@@ -1,5 +1,5 @@
 import { Simulation } from '../../../simulator';
-import { BasicOperation } from '../operation';
+import { BasicOperation, Doc } from '../operation';
 
 export class B_Ldw extends BasicOperation {
   getName() {
@@ -7,6 +7,13 @@ export class B_Ldw extends BasicOperation {
   }
   getOpcode() {
     return 0x4002;
+  }
+  getDoc(): Doc {
+    return {
+      signature: 'ldw rst, raddr\nldw rst, addr',
+      description: 'Loads the word at the address in raddr, or at a label or literal address, into rst.',
+      example: 'ldw r1, sp\nldw r2, counter',
+    };
   }
   supportR() {
     return true;

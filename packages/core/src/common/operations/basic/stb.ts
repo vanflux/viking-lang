@@ -1,5 +1,5 @@
 import { Simulation } from '../../../simulator';
-import { BasicOperation } from '../operation';
+import { BasicOperation, Doc } from '../operation';
 
 export class B_Stb extends BasicOperation {
   getName() {
@@ -7,6 +7,13 @@ export class B_Stb extends BasicOperation {
   }
   getOpcode() {
     return 0x1002;
+  }
+  getDoc(): Doc {
+    return {
+      signature: 'stb rsrc, raddr\nstb rsrc, addr',
+      description: 'Stores the low byte of rsrc at the address in raddr, or at a label or literal address.',
+      example: 'stb r1, r2\nstb r1, console_writec',
+    };
   }
   supportR() {
     return true;

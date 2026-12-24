@@ -1,5 +1,5 @@
 import { Simulation } from '../../../simulator';
-import { BasicOperation } from '../operation';
+import { BasicOperation, Doc } from '../operation';
 
 export class B_Asr extends BasicOperation {
   getName() {
@@ -7,6 +7,13 @@ export class B_Asr extends BasicOperation {
   }
   getOpcode() {
     return 0xa001;
+  }
+  getDoc(): Doc {
+    return {
+      signature: 'asr rst, rsa',
+      description: 'Arithmetic shift right by one bit, keeping the sign. The bit shifted out goes to the carry.',
+      example: 'asr r1, r1',
+    };
   }
   affectsCarry() {
     return true;

@@ -1,5 +1,6 @@
 export function cProgram14() {
   return `
+  #include <stdlib>
   int main() {
     int a = malloc(5);
     int guard = malloc(1);
