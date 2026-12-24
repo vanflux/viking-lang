@@ -61,7 +61,8 @@ tests/
 
 ## Compiler pipeline (`src/compiler`)
 
-`Compiler.compile(source)` → `{ code: string }` (Viking assembly). The stages are:
+`Compiler.compile(source, { stdlib = true })` → `{ code: string }` (Viking assembly). Unless `stdlib: false`,
+the stdlib prelude (`stdlib/prelude.ts`) is prepended to the source. The stages are:
 
 1. **Lex/parse**: ANTLR4 (`antlr4ts`). The grammar is `lex-parser/viking.g4`. The files in `lex-parser/antlr/` are
    **generated**: never hand-edit them; edit the grammar and run `npm run gen-parser`.
@@ -73,30 +74,47 @@ tests/
      (`prev`), `SSABlock.getVar` adds a block argument. `registerArgsChangeHandler` then appends the matching param
      to every branch already targeting that block. Branch instructions must be added with `addInstruction` so that
      `setBlock` wires this up.
-   - `SSA.toString()` output is snapshot-tested (`tests/integration/compiler/ssa-ir/conversion.test.ts`), so any
-     change to block or variable naming breaks that test.
+   - Memory: `LOAD`/`STORE` (`SSALoadInstruction`/`SSAStoreInstruction`, operands are always variables),
+     `FRAMEADDR` (address of a stack array), and `SSASymbolValue` (`&label`, only ever the input of a move).
+     Memory is not SSA-versioned; program order keeps it correct.
+   - Arrays are plain ints holding an address. `x[i]` is the word at `x + 2*i` (computed as `i + i`, or folded
+     for a literal index). It works on stack arrays, global arrays and `malloc` pointers alike.
+   - Globals (`SSA.globals`) are collected before any function, so use before declaration works. Locals and
+     params shadow them. Every read is `&__g_name` + `LOAD`, every write is a `STORE`; a global array evaluates
+     to its address. The builtin name `heapstart` evaluates to `&__heap_start`.
+   - `SSA.toString()` output is snapshot-tested (`tests/integration/compiler/ssa-ir/*.test.ts`), so any
+     change to block or variable naming breaks those tests.
 4. **Register allocation** (`register-allocator/linear-scan.ts`): this is a simplified per-block linear scan. It
    writes the result straight onto `SSAVariable.register` (`'r1'`–`'r4'`) or `SSAVariable.stackPos` (a byte offset,
    multiple of 2). Branch targets inherit the allocations of the incoming params from the first predecessor
-   processed.
+   processed. A variable that is never used after its definition gets no allocation, and codegen skips
+   instructions whose destination has none.
 5. **Code generation** (`code-gen/codegen.ts`, `CodeGen implements ICodeGen`): walks the SSA and emits assembly text.
 
 ### Code-gen conventions (must stay consistent with each other)
 
 - Allocatable registers: `r1`–`r4` (`registerCount = 4`). `r0` is scratch for immediates and address math.
-  `lr` doubles as a temp when breaking a register cycle during argument reconciliation.
+  `lr` is a second scratch (it is saved by the prologue): cycle temp in parallel moves, memory-to-memory move
+  temp, and spilled branch conditions. **Never keep a value in `r0` across a pseudo that takes a symbol or a large
+  literal** (`bez reg, label`, `ldw reg, sym`, …): those expand through `at` = `r0`.
+- Spilled operands are loaded by `withRegs`, which borrows a free `r1`–`r4` with `push`/`pop` around the
+  instruction.
 - **Return value** goes in `r1`. Functions return through a `<fn>_ret` label.
 - **Frame:** the prologue is `push lr; push sr; mov sr, sp; sub sp, <stackSize>; sub sr, 2`. A stack-allocated
   variable at `stackPos p` lives at address `sr - p`. The epilogue restores `sp`, `sr` and `lr`, then does
-  `bnz r7, lr`.
-- **Calls:** the caller saves `r1`–`r4` (skipping the destination register), places arguments, sets
+  `bnz r7, lr`. `stackSize = spillSize + 2 * arrayWords`. Stack arrays sit below the spill slots (so they never
+  overlap the stack-argument slots), and element 0 is the lowest address.
+- **Calls:** the caller saves `r1`–`r4` (skipping the destination register, all four if the result is unused),
+  places arguments, sets
   `ldi lr, <post_call_label>`, jumps, then moves `r1` into the destination. Arguments allocated to registers are
   passed in those registers. Arguments allocated to the stack are written *below* the caller's `sp`, at
   `sp - (p + 6)`, which is exactly where the callee's `sr - p` will point after its prologue (6 = pushed
   `lr` + pushed `sr` + the `sub sr, 2`).
-- **Block argument passing** (`reconciliate` / `reconciliateForCall`): moves values into the target block's
-  argument locations and resolves move chains and cycles. These two functions are near-duplicates (marked
-  `TODO: REFACTOR`), so a fix in one usually belongs in the other.
+- **Argument passing** (block args and call args) goes through one `parallelMove` over `Location`s: `reg`,
+  `frame` (`sr - p`) and `out` (outgoing stack arg, `sp - (p + 6)`). It orders moves so no source is overwritten,
+  breaks cycles through `lr`, and loads constants last.
+- **Data section:** after all functions, codegen emits one data line per global (`__g_<name> w0 w1 …`) and
+  finally `__heap_start 0`. The heap starts there.
 - Program entry: the code starts with a jump to `main_0`. `main`'s epilogue writes `r1` to `console_writei` and runs
   `hcf`, so **the value returned from `main` is the program's observable output**. Tests rely on this.
 - `CodeGen.generate` `console.log`s the SSA before and after allocation for debugging. Tests suppress the output
@@ -104,22 +122,28 @@ tests/
 
 ### Language support status
 
-Parsed by the grammar: `int` only, functions, local `int x = …;`, assignment, `if`/`else`, `while`, `return`,
-`+ - < >`, unary `-`, calls, plus string and array literals and indexing.
+Compiled end-to-end today (`int` is the only type):
+- functions with any number of `int` params (register- or stack-passed), recursion
+- `if`/`else`, `while`, `return`; any int works as a condition (`while (p) …`)
+- binary `+ - < >` (signed), unary `-`
+- local arrays: `int a[10];`, `int a[4] = [1, 2];`, `int a[] = [1, 2, 3];`. Elements without an initializer are **not** zeroed.
+- indexing `x[i]` and `x[i] = v` on any int holding an address; negative indexes work (`p[-1]`)
+- globals: `int g = 5;`, `int t[4] = [1, -2];` (zero-filled). Initializers must be constants.
+- stdlib prelude (`src/compiler/stdlib/prelude.ts`, written in viking-lang):
+  - `malloc(nWords)` returns a pointer, or 0 when the heap (capped below `0x8000`) is exhausted
+  - `free(p)` (`free(0)` is a no-op)
+  - first-fit free list with splitting and no coalescing. `p[-1]` holds the block size in words
+  - reserved names: `malloc`, `free`, `heapfree`, `heaptop`
 
-Actually compiled end-to-end today:
-- functions with any number of `int` params (register- or stack-passed)
-- recursion
-- `if`/`else`, `while`
-- binary `+ - < >` on variables and literals
+Not implemented yet (these throw):
+- strings (and array literals outside initializers)
+- `* / & |`, `==`/`!=`, `&&`/`||`, `break`/`continue`
+- non-constant global initializers
+- no output builtins (`printn` in `src/compiler/README.md` does not exist). Only `main`'s return value is
+  observable.
 
-**Not implemented yet** (these throw `Not implemented` / `Unsupported` or are ignored):
-- unary `-` in codegen (SSA handles it, codegen does not)
-- strings and arrays past the AST
-- global variable declarations
-- `RET` of a literal (SSA always moves the value to a temporary first, so this branch is normally unreachable)
-- stack-to-stack moves during reconciliation (`'number to number failed'`)
-- no `printn`/builtins, even though the sample in `src/compiler/README.md` uses `printn`
+Identifiers cannot contain `_` (lexer `ID` rule). The compiler relies on that: temporaries (`_T`) and labels
+(`__g_*`, `__heap_start`) can never clash with user names.
 
 ## Testing workflow
 
@@ -131,7 +155,8 @@ Actually compiled end-to-end today:
   SSA, the generated asm and the simulation output.
 - The assembler tests compare against hex produced by the official Viking assembler. Treat those expected strings as
   ground truth; don't update them to match new output.
-- All 13 tests should pass, and `npx tsc --noEmit` should be clean, before you finish a change.
+- All tests should pass (25 today), and `npx tsc --noEmit` should be clean, before you finish a change. Every
+  program test also compiles the stdlib prelude, so a codegen regression often shows up in all of them at once.
 
 ## Gotchas
 

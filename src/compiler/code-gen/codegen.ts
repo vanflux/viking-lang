@@ -1,16 +1,56 @@
-import { ICodeGen } from ".";
-import { Ast } from "../ast-ir";
-import { LinearScan } from "../register-allocator";
-import { SSA } from "../ssa-ir";
-import { SSABlockArgument } from "../ssa-ir/blocks";
-import { SSABinaryInstruction, SSABranchGoInstruction, SSABranchNZInstruction, SSACallInstruction, SSAInstruction, SSAMoveInstruction, SSARetInstruction, SSAUnaryInstruction } from "../ssa-ir/instructions";
-import { SSALiteralNumberValue, SSALiteralStringValue, SSAValue, SSAVariable } from "../ssa-ir/values";
+import { ICodeGen } from '.';
+import { Ast } from '../ast-ir';
+import { LinearScan } from '../register-allocator';
+import { SSA } from '../ssa-ir';
+import { SSABlockArgument } from '../ssa-ir/blocks';
+import {
+  SSABinaryInstruction,
+  SSABranchGoInstruction,
+  SSABranchNZInstruction,
+  SSACallInstruction,
+  SSAFrameAddressInstruction,
+  SSAInstruction,
+  SSALoadInstruction,
+  SSAMoveInstruction,
+  SSARetInstruction,
+  SSAStoreInstruction,
+  SSAUnaryInstruction,
+} from '../ssa-ir/instructions';
+import {
+  GLOBAL_LABEL_PREFIX,
+  HEAP_START_LABEL,
+  SSALiteralNumberValue,
+  SSALiteralStringValue,
+  SSASymbolValue,
+  SSAValue,
+  SSAVariable,
+} from '../ssa-ir/values';
+
+type Location = { kind: 'reg'; reg: string } | { kind: 'frame'; pos: number } | { kind: 'out'; pos: number };
+
+type MoveSource = Location | { kind: 'const'; value: number | string };
+
+interface Move {
+  src: MoveSource;
+  dst: Location;
+}
+
+interface RegSpec {
+  variable: SSAVariable;
+  load?: boolean;
+  save?: boolean;
+}
+
+const OUT_ARG_OFFSET = 6;
 
 export class CodeGen implements ICodeGen {
   private code = '';
   private registerCount = 4;
+  private allocatableRegs = new Array(this.registerCount).fill(0).map((_, i) => `r${i + 1}`);
+  private spillSize = 0;
 
   generate(astIr: Ast) {
+    this.code = '';
     const ssaIr = new SSA(astIr);
     console.log('[SSA]');
     console.log(ssaIr.toString());
@@ -23,397 +63,377 @@ export class CodeGen implements ICodeGen {
     console.log(ssaIr.toString());
     console.log();
 
-    const tempRegs = new Array(this.registerCount).fill(0).map((_, i) => `r${i + 1}`);
+    const mainBlocks = ssaIr.blocksPerFunction.get('main');
+    if (!mainBlocks?.length) throw new Error('Program has no main function');
+    this.emit(`bnz r7, ${mainBlocks[0].id}`, undefined, false);
 
-    const ensureReg = (blackList: string[] = [], ...options: { variable: SSAVariable, load?: boolean, save?: boolean }[]) => {
-      const regs: string[] = [];
-      const disposeFns: (() => void)[] = [];
-      for (let i = 0; i < options.length; i++) {
-        const { variable } = options[i];
-        if (variable.register !== undefined) {
-          blackList.push(variable.register);
-          regs[i] = variable.register;
-        } else if (variable.stackPos === undefined) {
-          return { regs: [], dispose: () => {}, unused: true };
-        }
-      }
-      for (let i = 0; i < options.length; i++) {
-        const { variable, load = true, save = true } = options[i];
-        if (variable.stackPos !== undefined) {
-          const fallbackRegIndex = tempRegs.findIndex(reg => !blackList.includes(reg));
-          if (fallbackRegIndex < 0) throw new Error('Could not ensure variable into a register, tempRegs: ' + tempRegs + ', variable: ' + variable.toString() + ', blackList: ' + blackList.join(', '));
-          const fallbackReg = tempRegs[fallbackRegIndex];
-          tempRegs.splice(fallbackRegIndex, 1);
-          this.code += `  push ${fallbackReg}\n`;
-          if (load) {
-            this.code += `  ldi r0, ${-variable.stackPos}\n`;
-            this.code += `  add r0, r5, r0\n`;
-            this.code += `  ldw ${fallbackReg}, r0\n`;
-          }
-          regs[i] = fallbackReg;
-          disposeFns.unshift(() => {
-            if (!tempRegs.includes(fallbackReg)) tempRegs.push(fallbackReg);
-            if (save) {
-              this.code += `  ldi r0, ${-variable.stackPos!}\n`;
-              this.code += `  add r0, r5, r0\n`;
-              this.code += `  stw ${fallbackReg}, r0\n`;
-            }
-            this.code += `  pop ${fallbackReg}\n`;
-          });
-        }
-      }
-      const dispose = () => disposeFns.forEach(fn => fn());
-      return { regs, dispose };
-    };
-
-    const reconciliate = (inputArgs: SSAValue[], destArgs: SSABlockArgument[], instruction: SSAInstruction) => {
-      const allocMapping = new Map<string | number, string | number>();
-      for (let i = 0; i < inputArgs.length; i++) {
-        const inputArg = inputArgs[i];
-        const destArg = destArgs[i].variable;
-        if (inputArg instanceof SSAVariable && destArg instanceof SSAVariable) {
-          const input = inputArg.register !== undefined ? inputArg.register : inputArg.stackPos!;
-          const dest = destArg.register !== undefined ? destArg.register : destArg.stackPos!;
-          if (input !== dest) allocMapping.set(input, dest);
-        }
-      }
-      while (allocMapping.size > 0) {
-        const allocs: (string | number)[] = [];
-        const start: string = allocMapping.keys().next().value;
-        allocs.push(start);
-        while (allocMapping.has(allocs[allocs.length - 1])) {
-          const curAlloc = allocs[allocs.length - 1];
-          const nextAlloc = allocMapping.get(curAlloc)!;
-          allocs.push(nextAlloc);
-          allocMapping.delete(curAlloc);
-        }
-        const isCycle = allocs[allocs.length - 1] === allocs[0];
-        const firstAlloc = allocs[0];
-        if (isCycle) {
-          if (typeof firstAlloc === 'number') {
-            this.code += `  ldi r0, ${-firstAlloc} // [arg-rec cycle-start] ${instruction.toString()}\n`;
-            this.code += `  add r0, r5, r0 // [arg-rec cycle-start] ${instruction.toString()}\n`;
-            this.code += `  ldw lr, r0 // [arg-rec cycle-start] ${instruction.toString()}\n`;
-          } else {
-            this.code += `  mov lr, ${firstAlloc} // [arg-rec cycle-start] ${instruction.toString()}\n`;
-          }
-        }
-        for (let i = allocs.length - 2; i >= 0; i--) {
-          const inputAlloc = i === 0 && isCycle ? 'lr' : allocs[i];
-          const destAlloc = allocs[i + 1];
-          if (typeof inputAlloc === 'number') {
-            if (typeof destAlloc === 'number') {
-              throw 'number to number failed';
-              /*this.code += `  ldi r0, ${-inputAlloc} // [arg-rec cycle-middle] ${instruction.toString()}\n`;
-              this.code += `  add r0, r5, r0 // [arg-rec cycle-middle] ${instruction.toString()}\n`;
-              this.code += `  ldw r0, r0 // [arg-rec cycle-middle] ${instruction.toString()}\n`;*/
-            } else {
-              this.code += `  ldi r0, ${-inputAlloc} // [arg-rec cycle-middle] ${instruction.toString()}\n`;
-              this.code += `  add r0, r5, r0 // [arg-rec cycle-middle] ${instruction.toString()}\n`;
-              this.code += `  ldw ${destAlloc}, r0 // [arg-rec cycle-middle] ${instruction.toString()}\n`;
-            }
-          } else {
-            if (typeof destAlloc === 'number') {
-              this.code += `  ldi r0, ${-destAlloc} // [arg-rec cycle-middle] ${instruction.toString()}\n`;
-              this.code += `  add r0, r5, r0 // [arg-rec cycle-middle] ${instruction.toString()}\n`;
-              this.code += `  stw ${inputAlloc}, r0 // [arg-rec cycle-middle] ${instruction.toString()}\n`;
-            } else {
-              this.code += `  mov ${destAlloc}, ${inputAlloc} // [arg-rec cycle-middle] ${instruction.toString()}\n`;
-            }
-          }
-        }
-      }
-      
-      // load literals
-      for (let i = 0; i < inputArgs.length; i++) {
-        const inputArg = inputArgs[i];
-        const destArg = destArgs[i].variable;
-        if (inputArg instanceof SSALiteralNumberValue) {
-          const { regs: [destReg], dispose } = ensureReg([], 
-            { variable: destArg, load: false }
-          );
-          this.code += `  ldi ${destReg}, ${inputArg.value} // [arg-rec lit] ${instruction.toString()}\n`;
-          dispose();
-        } else if (inputArg instanceof SSALiteralStringValue) {
-          throw new Error('Not implemented ' + instruction.toString());
-        }
-      }
-    };
-
-    // TODO: REFACTOR THIS!!!
-    const reconciliateForCall = (inputArgs: SSAValue[], destArgs: SSABlockArgument[], instruction: SSAInstruction) => {
-      const allocMapping = new Map<string | number, string | number>();
-      for (let i = 0; i < inputArgs.length; i++) {
-        const inputArg = inputArgs[i];
-        const destArg = destArgs[i].variable;
-        if (inputArg instanceof SSAVariable && destArg instanceof SSAVariable) {
-          const input = inputArg.register !== undefined ? inputArg.register : inputArg.stackPos!;
-          const dest = destArg.register !== undefined ? destArg.register : destArg.stackPos!;
-          if (typeof dest === 'number' || input !== dest) allocMapping.set(input, dest);
-        }
-      }
-      while (allocMapping.size > 0) {
-        const allocs: (string | number)[] = [];
-        const start: string = allocMapping.keys().next().value;
-        allocs.push(start);
-        while (allocMapping.has(allocs[allocs.length - 1])) {
-          const curAlloc = allocs[allocs.length - 1];
-          const nextAlloc = allocMapping.get(curAlloc)!;
-          allocs.push(nextAlloc);
-          allocMapping.delete(curAlloc);
-        }
-        const isCycle = allocs[allocs.length - 1] === allocs[0];
-        const firstAlloc = allocs[0];
-        if (isCycle) {
-          if (typeof firstAlloc === 'number') {
-            this.code += `  ldi r0, ${-firstAlloc} // [arg-rec cycle-start] ${instruction.toString()}\n`;
-            this.code += `  add r0, sr, r0 // [arg-rec cycle-start] ${instruction.toString()}\n`;
-            this.code += `  ldw lr, r0 // [arg-rec cycle-start] ${instruction.toString()}\n`;
-          } else {
-            this.code += `  mov lr, ${firstAlloc} // [arg-rec cycle-start] ${instruction.toString()}\n`;
-          }
-        }
-        for (let i = allocs.length - 2; i >= 0; i--) {
-          const inputAlloc = i === 0 && isCycle ? 'lr' : allocs[i];
-          const destAlloc = allocs[i + 1];
-          if (typeof inputAlloc === 'number') {
-            if (typeof destAlloc === 'number') {
-              throw 'number to number failed';
-              /*this.code += `  ldi r0, ${-inputAlloc} // [arg-rec cycle-middle] ${instruction.toString()}\n`;
-              this.code += `  add r0, ${reg}, r0 // [arg-rec cycle-middle] ${instruction.toString()}\n`;
-              this.code += `  ldw r0, r0 // [arg-rec cycle-middle] ${instruction.toString()}\n`;*/
-            } else {
-              this.code += `  ldi r0, ${-inputAlloc} // [arg-rec cycle-middle] ${instruction.toString()}\n`;
-              this.code += `  add r0, sr, r0 // [arg-rec cycle-middle] ${instruction.toString()}\n`;
-              this.code += `  ldw ${destAlloc}, r0 // [arg-rec cycle-middle] ${instruction.toString()}\n`;
-            }
-          } else {
-            if (typeof destAlloc === 'number') {
-              this.code += `  ldi r0, ${-(destAlloc + 6)} // [arg-rec cycle-middle] ${instruction.toString()}\n`;
-              this.code += `  add r0, sp, r0 // [arg-rec cycle-middle] ${instruction.toString()}\n`;
-              this.code += `  stw ${inputAlloc}, r0 // [arg-rec cycle-middle] ${instruction.toString()}\n`;
-            } else {
-              this.code += `  mov ${destAlloc}, ${inputAlloc} // [arg-rec cycle-middle] ${instruction.toString()}\n`;
-            }
-          }
-        }
-      }
-      
-      // load literals
-      for (let i = 0; i < inputArgs.length; i++) {
-        const inputArg = inputArgs[i];
-        const destArg = destArgs[i].variable;
-        if (inputArg instanceof SSALiteralNumberValue) {
-          const { regs: [destReg], dispose } = ensureReg([], 
-            { variable: destArg, load: false }
-          );
-          this.code += `  ldi ${destReg}, ${inputArg.value} // [arg-rec lit] ${instruction.toString()}\n`;
-          dispose();
-        } else if (inputArg instanceof SSALiteralStringValue) {
-          throw new Error('Not implemented ' + instruction.toString());
-        }
-      }
-    };
-
-    const calcStackSize = (functionId: string) => {
-      let stackSize = 0;
-      const blocks = ssaIr.blocksPerFunction.get(functionId)!;
-      for (const block of blocks) {
-        for (const variable of block.variables) {
-          if (variable.stackPos !== undefined) {
-            stackSize = Math.max(stackSize, variable.stackPos + 2);
-          }
-        }
-      }
-      return stackSize;
-    }
-
-    this.code += `bnz r7, ${ssaIr.blocksPerFunction.get('main')![0].id}\n`;
     for (const [functionId, blocks] of ssaIr.blocksPerFunction) {
-      const stackSize = calcStackSize(functionId);
+      this.genFunction(ssaIr, functionId, blocks);
+    }
 
-      this.code += `${blocks[0].id}\n`;
-      const retBlockName = `${functionId}_ret`;
-      let locationSeq = 0;
-      this.code += `  push lr\n`;
-      this.code += `  push sr\n`;
-      this.code += `  mov sr, sp\n`;
-      this.code += `  sub sp, ${stackSize}\n`;
-      this.code += `  sub sr, 2\n`;
+    for (const [name, global] of ssaIr.globals) {
+      this.code += `${GLOBAL_LABEL_PREFIX}${name} ${global.init.join(' ')}\n`;
+    }
+    this.code += `${HEAP_START_LABEL} 0\n`;
 
-      for (const block of blocks) {
-        if (block.seq > 0) {
-          this.code += `${block.id}\n`;
-        }
-        for (const instruction of block.instructions) {
-          if (instruction instanceof SSAMoveInstruction) {
-            if (instruction.input instanceof SSALiteralNumberValue) {
-              const { regs: [destReg], dispose, unused } = ensureReg([], { variable: instruction.dest, load: false });
-              if (!unused) {
-                this.code += `  ldi ${destReg}, ${instruction.input.toString()} // ${instruction.toString()}\n`;
-              }
-              dispose();
-            } else if (instruction.input instanceof SSAVariable) {
-              const { regs: [destReg, inputReg], dispose, unused } = ensureReg([], 
-                { variable: instruction.dest, load: false },
-                { variable: instruction.input }
-              );
-              if (!unused) {
-                this.code += `  mov ${destReg}, ${inputReg} // ${instruction.toString()}\n`;
-              }
-              dispose();
-            } else {
-              throw new Error('Not implemented ' + instruction.toString());
-            }
-          } else if (instruction instanceof SSABinaryInstruction) {
-            switch(instruction.operation) {
-              case '+':
-              case '-':
-              case '<':
-              case '>':
-                const [opName, opFn, dest, left, right] = ({
-                  '+': ['add', (x: number, y: number) => x + y, instruction.dest, instruction.left, instruction.right],
-                  '-': ['sub', (x: number, y: number) => x - y, instruction.dest, instruction.left, instruction.right],
-                  '<': ['slt', (x: number, y: number) => x < y ? 1 : 0, instruction.dest, instruction.left, instruction.right],
-                  '>': ['slt', (x: number, y: number) => x > y ? 1 : 0, instruction.dest, instruction.right, instruction.left],
-                } as const)[instruction.operation];
-                if (dest instanceof SSAVariable && left instanceof SSAVariable && right instanceof SSAVariable) {
-                  const { regs: [destReg, leftReg, rightReg], dispose, unused } = ensureReg([], 
-                    { variable: dest, load: false },
-                    { variable: left },
-                    { variable: right },
-                  );
-                  if (!unused) {
-                    this.code += `  ${opName} ${destReg}, ${leftReg}, ${rightReg} // ${instruction.toString()}\n`;
-                  }
-                  dispose();
-                } else if (dest instanceof SSAVariable && left instanceof SSAVariable && right instanceof SSALiteralNumberValue) {
-                  const { regs: [destReg, leftReg], dispose, unused } = ensureReg([], 
-                    { variable: dest, load: false },
-                    { variable: left }
-                  );
-                  if (!unused) {
-                    this.code += `  ldi r0, ${right.value} // ${instruction.toString()}\n`;
-                    this.code += `  ${opName} ${destReg}, ${leftReg}, r0 // ${instruction.toString()}\n`;
-                  }
-                  dispose();
-                } else if (dest instanceof SSAVariable && right instanceof SSAVariable && left instanceof SSALiteralNumberValue) {
-                  const { regs: [destReg, rightReg], dispose, unused } = ensureReg([], 
-                    { variable: dest, load: false },
-                    { variable: right }
-                  );
-                  if (!unused) {
-                    this.code += `  ldi r0, ${left.value} // ${instruction.toString()}\n`;
-                    this.code += `  ${opName} ${destReg}, r0, ${rightReg} // ${instruction.toString()}\n`;
-                  }
-                  dispose();
-                } else if (dest instanceof SSAVariable && left instanceof SSALiteralNumberValue && right instanceof SSALiteralNumberValue) {
-                  const { regs: [destReg], dispose, unused } = ensureReg([], 
-                    { variable: dest, load: false }
-                  );
-                  if (!unused) {
-                    this.code += `  ldi ${destReg}, ${opFn(left.value, right.value)} // ${instruction.toString()}\n`;
-                  }
-                  dispose();
-                } else {
-                  throw new Error('Not implemented ' + instruction.toString());
-                }
-                break;
-              default:
-                throw new Error('Not implemented ' + instruction.toString());
-            }
-          } else if (instruction instanceof SSABranchNZInstruction) {
-            const { regs: [inputReg], dispose } = ensureReg([], 
-              { variable: instruction.input, save: false }
-            );
-            const destFalseBlockName = `${block.name}_nz_df_${locationSeq++}`;
-            this.code += `  bez ${inputReg}, ${destFalseBlockName} // ${instruction.toString()}\n`;
-            dispose();
-            reconciliate(instruction.paramsTrue, instruction.destTrue.args, instruction);
-            this.code += `  bnz r7, ${instruction.destTrue.id} // ${instruction.toString()}\n`;
-            this.code += `${destFalseBlockName}\n`;
-            dispose();
-            reconciliate(instruction.paramsFalse, instruction.destFalse.args, instruction);
-            this.code += `  bnz r7, ${instruction.destFalse.id} // ${instruction.toString()}\n`;
-          } else if (instruction instanceof SSABranchGoInstruction) {
-            reconciliate(instruction.params, instruction.dest.args, instruction);
-            this.code += `  bnz r7, ${instruction.dest.id} // ${instruction.toString()}\n`;
-          } else if (instruction instanceof SSARetInstruction) {
-            if (instruction.retVar instanceof SSALiteralNumberValue) {
-              throw new Error('Not implemented ' + instruction.toString());
-            } else if (instruction.retVar instanceof SSALiteralStringValue) {
-              throw new Error('Not implemented ' + instruction.toString());
-            } else if (instruction.retVar instanceof SSAVariable) {
-              const { regs: [retReg], dispose } = ensureReg(['r1'], 
-                { variable: instruction.retVar, save: false }
-              );
-              this.code += `  mov r1, ${retReg} // ${instruction.toString()}\n`;
-              dispose();
-              this.code += `  bnz r7, ${retBlockName} // ${instruction.toString()}\n`;
-            } else {
-              throw new Error('Not implemented ' + instruction.toString());
-            }
-          } else if (instruction instanceof SSACallInstruction) {
-            if (instruction.func.args.length !== instruction.args.length) throw new Error('Wrong args count ' + instruction.toString());
-            if (instruction.dest.register !== undefined) {
-              for (let i = 0; i < this.registerCount; i++) {
-                const register = `r${i + 1}`;
-                if (instruction.dest.register !== register) {
-                  this.code += `  push ${register} // ${instruction.toString()}\n`;
-                }
-              }
-            } else if (instruction.dest.stackPos !== undefined) {
-              for (let i = 0; i < this.registerCount; i++) {
-                const register = `r${i + 1}`;
-                this.code += `  push ${register} // ${instruction.toString()}\n`;
-              }
-            }
+    return this.code;
+  }
 
-            const postCallBlockName = `${block.name}_post_call_${locationSeq++}`;
+  private genFunction(ssaIr: SSA, functionId: string, blocks: SSA['allBlocks']) {
+    if (blocks[0].instructions.length === 0 && !ssaIr.definedFunctions.has(functionId)) {
+      throw new Error(`Function "${functionId}" is called but never defined`);
+    }
 
-            reconciliateForCall(instruction.args, instruction.func.args, instruction);
-
-            this.code += `  ldi lr, ${postCallBlockName} // ${instruction.toString()}\n`;
-            this.code += `  bnz r7, ${instruction.func.id} // ${instruction.toString()}\n`;
-            this.code += `${postCallBlockName} // ${instruction.toString()}\n`;
-
-            if (instruction.dest.register !== undefined) {
-              this.code += `  mov ${instruction.dest.register}, r1 // ${instruction.toString()}\n`;
-              for (let i = this.registerCount - 1; i >= 0; i--) {
-                const register = `r${i + 1}`;
-                if (instruction.dest.register !== register) {
-                  this.code += `  pop ${register} // ${instruction.toString()}\n`;
-                }
-              }
-            } else if (instruction.dest.stackPos !== undefined) {
-              const { regs: [destReg], dispose } = ensureReg(['r1'], 
-                { variable: instruction.dest, load: false }
-              );
-              this.code += `  mov ${destReg}, r1 // ${instruction.toString()}\n`;
-              dispose();
-              for (let i = this.registerCount - 1; i >= 0; i--) {
-                const register = `r${i + 1}`;
-                this.code += `  pop ${register} // ${instruction.toString()}\n`;
-              }
-            } else {
-              throw new Error('Not implemented ' + instruction.toString());
-            }
-          } else {
-            throw new Error('Not implemented ' + instruction.toString());
-          }
-        }
-      }
-      this.code += `${retBlockName}\n`;
-      if (functionId !== 'main') {
-        this.code += `  add sp, ${stackSize}\n`;
-        this.code += `  pop sr\n`;
-        this.code += `  pop lr\n`;
-        this.code += `  bnz r7, lr\n`;
-      } else {
-        this.code += `  stw r1, console_writei\n`;
-        this.code += `  hcf\n`;
+    this.spillSize = 0;
+    for (const block of blocks) {
+      for (const variable of block.variables) {
+        if (variable.stackPos !== undefined) this.spillSize = Math.max(this.spillSize, variable.stackPos + 2);
       }
     }
-    return this.code;
+    const stackSize = this.spillSize + 2 * (ssaIr.arrayWordsPerFunction.get(functionId) ?? 0);
+    const retBlockName = `${functionId}_ret`;
+    let locationSeq = 0;
+
+    this.code += `${blocks[0].id}\n`;
+    this.emit('push lr');
+    this.emit('push sr');
+    this.emit('mov sr, sp');
+    this.emit(`sub sp, ${stackSize}`);
+    this.emit('sub sr, 2');
+
+    for (const block of blocks) {
+      if (block.seq > 0) this.code += `${block.id}\n`;
+
+      for (const instruction of block.instructions) {
+        const comment = instruction.toString();
+
+        if (instruction instanceof SSAMoveInstruction) {
+          const input = instruction.input;
+          if (input instanceof SSALiteralNumberValue || input instanceof SSASymbolValue) {
+            this.withRegs([{ variable: instruction.dest, load: false }], ([destReg]) => {
+              this.emit(`ldi ${destReg}, ${input instanceof SSASymbolValue ? input.name : input.value}`, comment);
+            });
+          } else if (input instanceof SSAVariable) {
+            this.withRegs([{ variable: instruction.dest, load: false }, { variable: input, save: false }], ([destReg, inputReg]) => {
+              if (destReg !== inputReg) this.emit(`mov ${destReg}, ${inputReg}`, comment);
+            });
+          } else {
+            throw new Error('Not implemented ' + comment);
+          }
+        } else if (instruction instanceof SSABinaryInstruction) {
+          this.genBinary(instruction, comment);
+        } else if (instruction instanceof SSAUnaryInstruction) {
+          if (instruction.operation !== '-') throw new Error('Not implemented ' + comment);
+          const input = instruction.input;
+          if (input instanceof SSALiteralNumberValue) {
+            this.withRegs([{ variable: instruction.dest, load: false }], ([destReg]) => {
+              this.emit(`ldi ${destReg}, ${-input.value}`, comment);
+            });
+          } else if (input instanceof SSAVariable) {
+            this.withRegs([{ variable: instruction.dest, load: false }, { variable: input, save: false }], ([destReg, inputReg]) => {
+              this.emit('ldi r0, 0', comment);
+              this.emit(`sub ${destReg}, r0, ${inputReg}`, comment);
+            });
+          } else {
+            throw new Error('Not implemented ' + comment);
+          }
+        } else if (instruction instanceof SSALoadInstruction) {
+          this.assertAllocated(instruction.address, instruction);
+          this.withRegs([{ variable: instruction.dest, load: false }, { variable: instruction.address, save: false }], ([destReg, addrReg]) => {
+            this.emit(`ldw ${destReg}, ${addrReg}`, comment);
+          });
+        } else if (instruction instanceof SSAStoreInstruction) {
+          this.assertAllocated(instruction.address, instruction);
+          this.assertAllocated(instruction.value, instruction);
+          this.withRegs(
+            [
+              { variable: instruction.address, save: false },
+              { variable: instruction.value, save: false },
+            ],
+            ([addrReg, valueReg]) => {
+              this.emit(`stw ${valueReg}, ${addrReg}`, comment);
+            }
+          );
+        } else if (instruction instanceof SSAFrameAddressInstruction) {
+          const offset = this.spillSize + 2 * (instruction.offsetWords + instruction.sizeWords) - 2;
+          this.withRegs([{ variable: instruction.dest, load: false }], ([destReg]) => {
+            this.emit(`ldi r0, ${-offset}`, comment);
+            this.emit(`add ${destReg}, sr, r0`, comment);
+          });
+        } else if (instruction instanceof SSABranchNZInstruction) {
+          const condReg = this.loadToScratch(instruction.input, instruction);
+          const destFalseBlockName = `${block.name}_nz_df_${locationSeq++}`;
+          this.emit(`bez ${condReg}, ${destFalseBlockName}`, comment);
+          this.parallelMove(this.blockArgMoves(instruction.paramsTrue, instruction.destTrue.args), comment);
+          this.emit(`bnz r7, ${instruction.destTrue.id}`, comment);
+          this.code += `${destFalseBlockName}\n`;
+          this.parallelMove(this.blockArgMoves(instruction.paramsFalse, instruction.destFalse.args), comment);
+          this.emit(`bnz r7, ${instruction.destFalse.id}`, comment);
+        } else if (instruction instanceof SSABranchGoInstruction) {
+          this.parallelMove(this.blockArgMoves(instruction.params, instruction.dest.args), comment);
+          this.emit(`bnz r7, ${instruction.dest.id}`, comment);
+        } else if (instruction instanceof SSARetInstruction) {
+          const retVar = instruction.retVar;
+          if (retVar instanceof SSALiteralNumberValue) {
+            this.emit(`ldi r1, ${retVar.value}`, comment);
+          } else if (retVar instanceof SSAVariable) {
+            const loc = this.locationOf(retVar);
+            if (loc?.kind === 'reg') {
+              if (loc.reg !== 'r1') this.emit(`mov r1, ${loc.reg}`, comment);
+            } else if (loc?.kind === 'frame') {
+              this.emitAddress(loc, 0, comment);
+              this.emit('ldw r1, r0', comment);
+            }
+          } else {
+            throw new Error('Not implemented ' + comment);
+          }
+          this.emit(`bnz r7, ${retBlockName}`, comment);
+        } else if (instruction instanceof SSACallInstruction) {
+          if (instruction.func.args.length !== instruction.args.length) throw new Error('Wrong args count ' + comment);
+          const destReg = instruction.dest.register;
+          const savedRegs = this.allocatableRegs.filter(reg => reg !== destReg);
+          savedRegs.forEach(reg => this.emit(`push ${reg}`, comment));
+
+          const moves: Move[] = [];
+          instruction.args.forEach((arg, i) => {
+            const param = instruction.func.args[i].variable;
+            const dst: Location | undefined =
+              param.register !== undefined
+                ? { kind: 'reg', reg: param.register }
+                : param.stackPos !== undefined
+                ? { kind: 'out', pos: param.stackPos }
+                : undefined;
+            const src = this.moveSourceOf(arg, instruction);
+            if (dst && src) moves.push({ src, dst });
+          });
+          this.parallelMove(moves, comment);
+
+          const postCallBlockName = `${block.name}_post_call_${locationSeq++}`;
+          this.emit(`ldi lr, ${postCallBlockName}`, comment);
+          this.emit(`bnz r7, ${instruction.func.id}`, comment);
+          this.code += `${postCallBlockName}\n`;
+
+          if (destReg !== undefined) {
+            if (destReg !== 'r1') this.emit(`mov ${destReg}, r1`, comment);
+          } else if (instruction.dest.stackPos !== undefined) {
+            this.emitAddress({ kind: 'frame', pos: instruction.dest.stackPos }, 0, comment);
+            this.emit('stw r1, r0', comment);
+          }
+          [...savedRegs].reverse().forEach(reg => this.emit(`pop ${reg}`, comment));
+        } else {
+          throw new Error('Not implemented ' + comment);
+        }
+      }
+    }
+
+    this.code += `${retBlockName}\n`;
+    if (functionId !== 'main') {
+      this.emit(`add sp, ${stackSize}`);
+      this.emit('pop sr');
+      this.emit('pop lr');
+      this.emit('bnz r7, lr');
+    } else {
+      this.emit('stw r1, console_writei');
+      this.emit('hcf');
+    }
+  }
+
+  private genBinary(instruction: SSABinaryInstruction, comment: string) {
+    const ops = {
+      '+': ['add', (x: number, y: number) => x + y, instruction.left, instruction.right],
+      '-': ['sub', (x: number, y: number) => x - y, instruction.left, instruction.right],
+      '<': ['slt', (x: number, y: number) => (x < y ? 1 : 0), instruction.left, instruction.right],
+      '>': ['slt', (x: number, y: number) => (y < x ? 1 : 0), instruction.right, instruction.left],
+    } as const;
+    const op = ops[instruction.operation as keyof typeof ops];
+    if (!op) throw new Error('Not implemented ' + comment);
+    const [opName, opFn, left, right] = op;
+    const dest = instruction.dest;
+
+    if (left instanceof SSAVariable && right instanceof SSAVariable) {
+      this.withRegs([{ variable: dest, load: false }, { variable: left, save: false }, { variable: right, save: false }], ([d, l, r]) => {
+        this.emit(`${opName} ${d}, ${l}, ${r}`, comment);
+      });
+    } else if (left instanceof SSAVariable && right instanceof SSALiteralNumberValue) {
+      this.withRegs([{ variable: dest, load: false }, { variable: left, save: false }], ([d, l]) => {
+        this.emit(`ldi r0, ${right.value}`, comment);
+        this.emit(`${opName} ${d}, ${l}, r0`, comment);
+      });
+    } else if (left instanceof SSALiteralNumberValue && right instanceof SSAVariable) {
+      this.withRegs([{ variable: dest, load: false }, { variable: right, save: false }], ([d, r]) => {
+        this.emit(`ldi r0, ${left.value}`, comment);
+        this.emit(`${opName} ${d}, r0, ${r}`, comment);
+      });
+    } else if (left instanceof SSALiteralNumberValue && right instanceof SSALiteralNumberValue) {
+      this.withRegs([{ variable: dest, load: false }], ([d]) => {
+        this.emit(`ldi ${d}, ${opFn(left.value, right.value)}`, comment);
+      });
+    } else {
+      throw new Error('Not implemented ' + comment);
+    }
+  }
+
+  private emit(line: string, comment?: string, indent = true) {
+    this.code += `${indent ? '  ' : ''}${line}${comment ? ` // ${comment}` : ''}\n`;
+  }
+
+  private isAllocated(variable: SSAVariable) {
+    return variable.register !== undefined || variable.stackPos !== undefined;
+  }
+
+  private assertAllocated(variable: SSAVariable, instruction: SSAInstruction) {
+    if (!this.isAllocated(variable)) {
+      throw new Error(`Variable ${variable.toString()} has no allocation (used before definition?) in ${instruction.toString()}`);
+    }
+  }
+
+  private locationOf(variable: SSAVariable): Location | undefined {
+    if (variable.register !== undefined) return { kind: 'reg', reg: variable.register };
+    if (variable.stackPos !== undefined) return { kind: 'frame', pos: variable.stackPos };
+    return undefined;
+  }
+
+  private moveSourceOf(value: SSAValue, instruction: SSAInstruction): MoveSource | undefined {
+    if (value instanceof SSAVariable) return this.locationOf(value);
+    if (value instanceof SSALiteralNumberValue) return { kind: 'const', value: value.value };
+    if (value instanceof SSASymbolValue) return { kind: 'const', value: value.name };
+    if (value instanceof SSALiteralStringValue) throw new Error('Not implemented ' + instruction.toString());
+    throw new Error('Unknown value ' + instruction.toString());
+  }
+
+  private blockArgMoves(inputs: SSAValue[], destArgs: SSABlockArgument[]): Move[] {
+    const moves: Move[] = [];
+    inputs.forEach((input, i) => {
+      const src = input instanceof SSAVariable ? this.locationOf(input) : undefined;
+      const dst = this.locationOf(destArgs[i].variable);
+      if (src && dst) moves.push({ src, dst });
+    });
+    return moves;
+  }
+
+  private emitAddress(loc: Location, extraPushes: number, comment?: string) {
+    if (loc.kind === 'frame') {
+      this.emit(`ldi r0, ${-loc.pos}`, comment);
+      this.emit('add r0, sr, r0', comment);
+    } else if (loc.kind === 'out') {
+      this.emit(`ldi r0, ${-(loc.pos + OUT_ARG_OFFSET) + 2 * extraPushes}`, comment);
+      this.emit('add r0, sp, r0', comment);
+    } else {
+      throw new Error('Register has no address');
+    }
+  }
+
+  private loadToScratch(variable: SSAVariable, instruction: SSAInstruction) {
+    const loc = this.locationOf(variable);
+    if (!loc) throw new Error('Condition variable has no allocation ' + instruction.toString());
+    if (loc.kind === 'reg') return loc.reg;
+    this.emitAddress(loc, 0, instruction.toString());
+    this.emit('ldw lr, r0', instruction.toString());
+    return 'lr';
+  }
+
+  private withRegs(specs: RegSpec[], fn: (regs: string[]) => void) {
+    if (specs.some(spec => !this.isAllocated(spec.variable))) return;
+    const used = specs.filter(spec => spec.variable.register !== undefined).map(spec => spec.variable.register!);
+    const free = this.allocatableRegs.filter(reg => !used.includes(reg));
+    const regs: string[] = [];
+    const restores: (() => void)[] = [];
+    specs.forEach(({ variable, load = true, save = true }, i) => {
+      if (variable.register !== undefined) {
+        regs[i] = variable.register;
+        return;
+      }
+      const temp = free.shift();
+      if (!temp) throw new Error('No temp register available for ' + variable.toString());
+      const loc: Location = { kind: 'frame', pos: variable.stackPos! };
+      this.emit(`push ${temp}`);
+      if (load) {
+        this.emitAddress(loc, 0);
+        this.emit(`ldw ${temp}, r0`);
+      }
+      regs[i] = temp;
+      restores.unshift(() => {
+        if (save) {
+          this.emitAddress(loc, 0);
+          this.emit(`stw ${temp}, r0`);
+        }
+        this.emit(`pop ${temp}`);
+      });
+    });
+    fn(regs);
+    restores.forEach(restore => restore());
+  }
+
+  private locKey(loc: Location) {
+    return loc.kind === 'reg' ? `reg:${loc.reg}` : `${loc.kind}:${loc.pos}`;
+  }
+
+  private parallelMove(moves: Move[], comment: string) {
+    let pending = moves.filter(m => m.src.kind === 'const' || this.locKey(m.src) !== this.locKey(m.dst));
+    const constMoves = pending.filter(m => m.src.kind === 'const');
+    pending = pending.filter(m => m.src.kind !== 'const');
+    let lrBusy = false;
+
+    while (pending.length > 0) {
+      const index = pending.findIndex(m => !pending.some(other => other !== m && this.locKey(other.src as Location) === this.locKey(m.dst)));
+      if (index >= 0) {
+        const [move] = pending.splice(index, 1);
+        this.emitMove(move.src, move.dst, lrBusy, `[arg-rec] ${comment}`);
+        lrBusy = pending.some(m => (m.src as Location).kind === 'reg' && (m.src as { reg: string }).reg === 'lr');
+      } else {
+        if (lrBusy) throw new Error('Parallel move needs two cycle temporaries');
+        const move = pending[0];
+        const lr: Location = { kind: 'reg', reg: 'lr' };
+        this.emitMove(move.dst, lr, false, `[arg-rec cycle] ${comment}`);
+        const key = this.locKey(move.dst);
+        pending.forEach(m => {
+          if (this.locKey(m.src as Location) === key) m.src = lr;
+        });
+        lrBusy = true;
+      }
+    }
+
+    constMoves.forEach(move => this.emitMove(move.src, move.dst, false, `[arg-rec const] ${comment}`));
+  }
+
+  private emitMove(src: MoveSource, dst: Location, lrBusy: boolean, comment: string) {
+    if (src.kind === 'const') {
+      if (dst.kind === 'reg') {
+        this.emit(`ldi ${dst.reg}, ${src.value}`, comment);
+      } else {
+        const temp = lrBusy ? 'r1' : 'lr';
+        if (lrBusy) this.emit(`push ${temp}`, comment);
+        this.emit(`ldi ${temp}, ${src.value}`, comment);
+        this.emitAddress(dst, lrBusy ? 1 : 0, comment);
+        this.emit(`stw ${temp}, r0`, comment);
+        if (lrBusy) this.emit(`pop ${temp}`, comment);
+      }
+      return;
+    }
+
+    if (src.kind === 'reg') {
+      if (dst.kind === 'reg') {
+        if (src.reg !== dst.reg) this.emit(`mov ${dst.reg}, ${src.reg}`, comment);
+      } else {
+        this.emitAddress(dst, 0, comment);
+        this.emit(`stw ${src.reg}, r0`, comment);
+      }
+      return;
+    }
+
+    if (dst.kind === 'reg') {
+      this.emitAddress(src, 0, comment);
+      this.emit(`ldw ${dst.reg}, r0`, comment);
+      return;
+    }
+
+    const temp = lrBusy ? 'r1' : 'lr';
+    const pushes = lrBusy ? 1 : 0;
+    if (lrBusy) this.emit(`push ${temp}`, comment);
+    this.emitAddress(src, pushes, comment);
+    this.emit(`ldw ${temp}, r0`, comment);
+    this.emitAddress(dst, pushes, comment);
+    this.emit(`stw ${temp}, r0`, comment);
+    if (lrBusy) this.emit(`pop ${temp}`, comment);
   }
 }

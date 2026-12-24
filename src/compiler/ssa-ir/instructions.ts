@@ -113,3 +113,39 @@ export class SSACallInstruction extends SSAInstruction {
     return `${this.dest.toString()} = CALL ${this.func.name}(${this.args.map(arg => arg.toString()).join(', ')})`;
   }
 }
+
+export class SSALoadInstruction extends SSAInstruction {
+  constructor(public dest: SSAVariable, public address: SSAVariable) {super()}
+
+  variables() {
+    return [this.dest, this.address];
+  }
+
+  public toString(): string {
+    return `${this.dest.toString()} = LOAD ${this.address.toString()}`;
+  }
+}
+
+export class SSAStoreInstruction extends SSAInstruction {
+  constructor(public address: SSAVariable, public value: SSAVariable) {super()}
+
+  variables() {
+    return [this.address, this.value];
+  }
+
+  public toString(): string {
+    return `STORE ${this.address.toString()}, ${this.value.toString()}`;
+  }
+}
+
+export class SSAFrameAddressInstruction extends SSAInstruction {
+  constructor(public dest: SSAVariable, public offsetWords: number, public sizeWords: number) {super()}
+
+  variables() {
+    return [this.dest];
+  }
+
+  public toString(): string {
+    return `${this.dest.toString()} = FRAMEADDR ${this.offsetWords} ${this.sizeWords}`;
+  }
+}

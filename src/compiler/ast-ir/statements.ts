@@ -1,6 +1,6 @@
-import { ExternalStmtContext, StmtContext } from "../lex-parser";
+import { ExternalStmtContext, StmtContext, VarDeclStmtContext } from "../lex-parser";
 import { ASTNode, ASTProcessFunc } from "./ast";
-import { ASTExpression, expressionToAst } from "./expressions";
+import { ASTArrayLiteralExpression, ASTExpression, expressionToAst } from "./expressions";
 
 export interface ASTStatement extends ASTNode {}
 
@@ -49,6 +49,14 @@ export class ASTVarDeclarationStatement implements ASTStatement {
   }
 }
 
+export class ASTArrayDeclarationStatement implements ASTStatement {
+  constructor(public text: string, public type: string, public id: string, public sizeWords: number, public initExpressions: ASTExpression[]) {}
+  process<T>(func: ASTProcessFunc<T>, ctx?: T) {
+    ctx = func(this, ctx);
+    this.initExpressions.forEach(x => x.process(func, ctx));
+  }
+}
+
 export class ASTReturnStatement implements ASTStatement {
   constructor(public text: string, public expression: ASTExpression) {}
   process<T>(func: ASTProcessFunc<T>, ctx?: T) {
@@ -81,10 +89,7 @@ export function externalStmtToAst(ctx: ExternalStmtContext): ASTStatement[] {
     const stmts = statementToAst(ctx.fnDeclStmt()!.stmt());
     return [new ASTFunctionDeclarationStatement(ctx.text, types[0], ids[0], args, stmts)];
   } else if (ctx.varDeclStmt()) {
-    const type = ctx.varDeclStmt()!.TYPE().text;
-    const id = ctx.varDeclStmt()!.ID().text;
-    const expr = expressionToAst(ctx.varDeclStmt()!.expr());
-    return [new ASTVarDeclarationStatement(ctx.text, type, id, expr)];
+    return [varDeclToAst(ctx.varDeclStmt()!)];
   }
   throw new Error('Could not transform external statement to ast');
 }
@@ -104,13 +109,28 @@ export function statementToAst(ctx: StmtContext): ASTStatement[] {
   } else if (ctx.expr()) {
     return [new ASTExpressionStatement(ctx.text, expressionToAst(ctx.expr()!))];
   } else if (ctx.varDeclStmt()) {
-    const type = ctx.varDeclStmt()!.TYPE().text;
-    const id = ctx.varDeclStmt()!.ID().text;
-    const expr = expressionToAst(ctx.varDeclStmt()!.expr());
-    return [new ASTVarDeclarationStatement(ctx.text, type, id, expr)];
+    return [varDeclToAst(ctx.varDeclStmt()!)];
   } else if (ctx.retStmt()) {
     const expr = expressionToAst(ctx.retStmt()!.expr());
     return [new ASTReturnStatement(ctx.text, expr)];
   }
   throw new Error('Unhandled statement on ast generation');
+}
+
+export function varDeclToAst(ctx: VarDeclStmtContext): ASTStatement {
+  const type = ctx.TYPE().text;
+  const id = ctx.ID().text;
+  if (ctx.expr()) {
+    return new ASTVarDeclarationStatement(ctx.text, type, id, expressionToAst(ctx.expr()!));
+  }
+  let initExpressions: ASTExpression[] = [];
+  if (ctx.arrayExpr()) {
+    const init = expressionToAst(ctx.arrayExpr()!);
+    if (!(init instanceof ASTArrayLiteralExpression)) throw new Error(`Array "${id}" must be initialized with an array literal`);
+    initExpressions = init.expressions;
+  }
+  const sizeWords = ctx.DIGITS() ? Number(ctx.DIGITS()!.text) : initExpressions.length;
+  if (sizeWords < 1) throw new Error(`Array "${id}" must have a size of at least 1`);
+  if (initExpressions.length > sizeWords) throw new Error(`Array "${id}" has more initializers than its size`);
+  return new ASTArrayDeclarationStatement(ctx.text, type, id, sizeWords, initExpressions);
 }

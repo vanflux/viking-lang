@@ -1,4 +1,6 @@
 import { expect } from 'chai';
+import { ArchitectureManager } from '../../../src/common';
+import { CodeGen, Compiler } from '../../../src/compiler';
 import { cProgram1 } from '../../fixtures/c-programs/cProgram1';
 import { cProgram2 } from '../../fixtures/c-programs/cProgram2';
 import { cProgram3 } from '../../fixtures/c-programs/cProgram3';
@@ -6,7 +8,15 @@ import { cProgram4 } from '../../fixtures/c-programs/cProgram4';
 import { cProgram5 } from '../../fixtures/c-programs/cProgram5';
 import { cProgram6 } from '../../fixtures/c-programs/cProgram6';
 import { cProgram7 } from '../../fixtures/c-programs/cProgram7';
-import { compileAndRun } from '../../fixtures/functions';
+import { cProgram8 } from '../../fixtures/c-programs/cProgram8';
+import { cProgram9 } from '../../fixtures/c-programs/cProgram9';
+import { cProgram10 } from '../../fixtures/c-programs/cProgram10';
+import { cProgram11 } from '../../fixtures/c-programs/cProgram11';
+import { cProgram12 } from '../../fixtures/c-programs/cProgram12';
+import { cProgram13 } from '../../fixtures/c-programs/cProgram13';
+import { cProgram14 } from '../../fixtures/c-programs/cProgram14';
+import { cProgram15 } from '../../fixtures/c-programs/cProgram15';
+import { compile, compileAndRun } from '../../fixtures/functions';
 
 describe('Complete program tests', () => {
   [
@@ -17,9 +27,34 @@ describe('Complete program tests', () => {
     { code: cProgram5(), expected: [ 60 ] },
     { code: cProgram6(), expected: [ 60 ] },
     { code: cProgram7(), expected: [ 60 ] },
+    { code: cProgram8(), expected: [ 25 ] },
+    { code: cProgram9(), expected: [ 55 ] },
+    { code: cProgram10(), expected: [ 27 ] },
+    { code: cProgram11(), expected: [ 42 ] },
+    { code: cProgram12(), expected: [ 1030 ] },
+    { code: cProgram13(), expected: [ 1100 ] },
+    { code: cProgram14(), expected: [ 110 ] },
+    { code: cProgram15(), expected: [ 55 ] },
   ].forEach(({ code, expected }, i) => {
     it(`Compile and run program ${i + 1}`, async () => {
       expect(await compileAndRun(code)).to.deep.eq({ numbers: expected, chars: [] });
     });
   });
 });
+
+describe('Compiler errors', () => {
+  it('Rejects non-constant global initializers', () => {
+    expect(() => compile('int a = 1; int b = a; int main() { return b; }')).to.throw('Global initializer must be constant');
+  });
+
+  it('Rejects functions defined twice', () => {
+    expect(() => compile('int malloc(int n) { return 0; } int main() { return 0; }')).to.throw('defined twice');
+  });
+
+  it('Compiles without the stdlib when asked', () => {
+    const architecture = ArchitectureManager.getViking16Arch();
+    const { code } = new Compiler(architecture, new CodeGen()).compile('int main() { return 1; }', { stdlib: false });
+    expect(code).not.to.contain('malloc');
+  });
+});
+

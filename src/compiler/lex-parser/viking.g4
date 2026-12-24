@@ -40,6 +40,7 @@ stmtBlock
 
 varDeclStmt
    : TYPE ID '=' expr ';'
+   | TYPE ID '[' DIGITS? ']' ('=' arrayExpr)? ';'
    ;
 
 fnDeclStmt
@@ -60,6 +61,7 @@ expr
 assignExpr
    : relExpr
    | ID '=' expr
+   | termExpr '[' expr ']' '=' expr
    ;
 
 relExpr

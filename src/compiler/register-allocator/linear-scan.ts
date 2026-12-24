@@ -86,6 +86,7 @@ export class LinearScan implements IRegisterAllocator {
         if (argAllocation) availableRegisters.splice(availableRegisters.indexOf(allocation.register), 1);
         arg.variable.register = allocation.register;
       } else if (allocation?.type === 'stack') {
+        this.busyStackPositions.add(allocation.stackPos);
         arg.variable.stackPos = allocation.stackPos;
       }
       liveRanges.informUsage(0, arg.variable);

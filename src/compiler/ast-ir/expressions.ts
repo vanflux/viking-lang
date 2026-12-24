@@ -55,6 +55,16 @@ export class ASTAssignExpression implements ASTExpression {
   }
 }
 
+export class ASTArrayAssignExpression implements ASTExpression {
+  constructor(public text: string, public array: ASTExpression, public offset: ASTExpression, public expression: ASTExpression) {}
+  process<T>(func: ASTProcessFunc<T>, ctx?: T) {
+    ctx = func(this, ctx);
+    this.array.process(func, ctx);
+    this.offset.process(func, ctx);
+    this.expression.process(func, ctx);
+  }
+}
+
 export class ASTBinaryExpression implements ASTExpression {
   constructor(public text: string, public operation: string, public leftExpression: ASTExpression, public rightExpression: ASTExpression) {}
   process<T>(func: ASTProcessFunc<T>, ctx?: T) {
@@ -103,8 +113,11 @@ export function expressionToAst(
   } else if (ctx instanceof AssignExprContext) {
     if (ctx.relExpr()) {
       return expressionToAst(ctx.relExpr()!);
+    } else if (ctx.termExpr()) {
+      const [offset, value] = ctx.expr();
+      return new ASTArrayAssignExpression(ctx.text, expressionToAst(ctx.termExpr()!), expressionToAst(offset), expressionToAst(value));
     } else {
-      return new ASTAssignExpression(ctx.text, new ASTVarReference(ctx.getChild(0).text, ctx.getChild(0).text), expressionToAst(ctx.expr()!));
+      return new ASTAssignExpression(ctx.text, new ASTVarReference(ctx.getChild(0).text, ctx.getChild(0).text), expressionToAst(ctx.expr(0)));
     }
   } else if (ctx instanceof RelExprContext) {
     if (!ctx.relExpr()) {

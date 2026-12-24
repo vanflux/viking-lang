@@ -1,3 +1,6 @@
+export const GLOBAL_LABEL_PREFIX = '__g_';
+export const HEAP_START_LABEL = '__heap_start';
+
 
 export abstract class SSAValue {
   public __base = 'ssa_value';
@@ -36,5 +39,13 @@ export class SSALiteralStringValue extends SSAValue {
   
   public toString(): string {
     return `"${this.value}"`;
+  }
+}
+
+export class SSASymbolValue extends SSAValue {
+  constructor(public name: string) {super('int')}
+
+  public toString(): string {
+    return `&${this.name}`;
   }
 }
