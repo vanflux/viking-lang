@@ -210,7 +210,8 @@ export function setupMonaco(monaco: Monaco, portSymbols: string[]) {
     tokenizer: {
       root: [
         [/^\s*#\w+/, { token: 'operation', next: '@directive' }],
-        [/\d+/, 'number'],
+        [/\b(?:0[xX][\da-fA-F]+|0[oO][0-7]+|0[bB][01]+|\d+)\b/, 'number'],
+        [/'(?:[^'\\]|\\.)'/, 'string'],
         [/[a-zA-Z]+\d*/, { cases: { '@keywords': 'operation', '@builtins': 'port', '@default': 'symbol' } }],
         [/[{}()[\]]/, '@brackets'],
         ...stringStart,

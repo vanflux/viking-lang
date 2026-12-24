@@ -129,7 +129,10 @@ tests/
 
 ### Language support status
 
-Compiled end-to-end today (`int` is the only type):
+Compiled end-to-end today:
+- types `int` and `char`, which are the same thing: a word. The type is never checked
+- number literals in decimal, `0x1F`, `0o17` and `0b101` (the same forms as the assembler), and character literals `'a'`
+  (with `\n`, `\t`, `\r`, `\0`, `\'`, `\\`...), which are just their character code
 - functions with any number of `int` params (register- or stack-passed), recursion. A call may pass fewer arguments than
   the function has params: the missing trailing ones are 0. More arguments throw `Wrong args count`.
 - `if`/`else`, `while`, `return`; any int works as a condition (`while (p) …`)
@@ -171,7 +174,7 @@ Identifiers cannot contain `_` (lexer `ID` rule). The compiler relies on that: t
   SSA, the generated asm and the simulation output.
 - The assembler tests compare against hex produced by the official Viking assembler. Treat those expected strings as
   ground truth; don't update them to match new output.
-- All tests should pass (148 today), and `npx tsc --noEmit` should be clean, before you finish a change. Programs that use
+- All tests should pass (154 today), and `npx tsc --noEmit` should be clean, before you finish a change. Programs that use
   `malloc`/`free` must start with `#include <stdlib>`.
 
 ## Operations

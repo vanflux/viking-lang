@@ -13,6 +13,12 @@ export const KEYWORDS: NamedDoc[] = [
     example: 'int count = 0;\nint values[4] = [1, 2];\nint twice(int x) {\n  return x + x;\n}',
   },
   {
+    name: 'char',
+    signature: "char name = 'a';\nchar name[size];\nchar name(char param, ...) { ... }",
+    description: 'Same as `int`: a word that holds a character code. `\'a\'` is the code of `a`, and `\'\\n\'`, `\'\\t\'`, `\'\\0\'`... work too.',
+    example: "char letter = 'a';\nchar upper = letter - 32;",
+  },
+  {
     name: 'if',
     signature: 'if (condition) { ... }',
     description: 'Runs the block when the condition is not zero.',

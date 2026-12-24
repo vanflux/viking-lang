@@ -134,6 +134,37 @@ describe('String functions', () => {
   });
 });
 
+describe('Char type and literals', () => {
+  it('char variables work like int', async () => {
+    const code = "#include <stdlib>\nchar g = 'a'; int main() { char c = g + 1; printf(\"%c%d\", c, c); }";
+    expect(await compileAndRun(code)).to.deep.eq({ numbers: [98], chars: ['b'] });
+  });
+
+  it('char works in params, returns and arrays', async () => {
+    const code = "#include <stdlib>\nchar up(char c) { return c - 32; } int main() { char s[2] = ['h', 'i']; printf(\"%c%c\", up(s[0]), up(s[1])); }";
+    expect(await compileAndRun(code)).to.deep.eq({ numbers: [], chars: ['H', 'I'] });
+  });
+
+  it('Character literals understand escapes', async () => {
+    const code = "#include <stdlib>\nint main() { printf(\"%d %d %d %d\", '\\n', '\\'', '\\\\', '\\0'); }";
+    expect(await compileAndRun(code)).to.deep.eq({ numbers: [10, 39, 92, 0], chars: [' ', ' ', ' '] });
+  });
+
+  it('Accepts hexadecimal, octal and binary numbers', async () => {
+    const code = '#include <stdlib>\nint main() { printf("%d %d %d %d", 0x1F, 0o17, 0b101, -0x10); }';
+    expect(await compileAndRun(code)).to.deep.eq({ numbers: [31, 15, 5, -16], chars: [' ', ' ', ' '] });
+  });
+
+  it('Accepts hexadecimal numbers in array sizes and global initializers', async () => {
+    const code = '#include <stdlib>\nint t[0x4] = [0b11, 0x10]; int main() { printf("%d", t[0] + t[1] + t[3]); }';
+    expect(await compileAndRun(code)).to.deep.eq({ numbers: [19], chars: [] });
+  });
+
+  it('Rejects digits that do not belong to the base', () => {
+    expect(() => compile('int main() { return 0b12; }')).to.throw("Syntax error at 1:24: extraneous input '2'");
+  });
+});
+
 describe('Compiler errors', () => {
   it('Rejects non-constant global initializers', () => {
     expect(() => compile('int a = 1; int b = a; int main() { return b; }')).to.throw('Global initializer must be constant');

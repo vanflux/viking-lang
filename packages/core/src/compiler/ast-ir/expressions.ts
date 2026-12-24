@@ -3,6 +3,8 @@ import { ASTNode, ASTProcessFunc } from "./ast";
 
 export interface ASTExpression extends ASTNode {}
 
+const ESCAPES: Record<string, string> = { n: '\n', t: '\t', r: '\r', '0': '\0' };
+
 export class ASTVarReference implements ASTExpression {
   constructor(public text: string, public varName: string) {}
   process<T>(func: ASTProcessFunc<T>, ctx?: T) {
@@ -144,8 +146,13 @@ export function expressionToAst(
       return expressionToAst(ctx.parenExpr()!);
     } else {
       const text = ctx.text;
-      if (text[0] === '-' || (text[0] >= '0' && text[0] <= '9')) {
-        return new ASTNumberLiteralExpression(text, Number(text));
+      if (ctx.CHAR()) {
+        const inner = text.slice(1, text.length - 1);
+        const char = inner[0] === '\\' ? ESCAPES[inner[1]] ?? inner[1] : inner;
+        return new ASTNumberLiteralExpression(text, char.charCodeAt(0));
+      } else if (ctx.DIGITS()) {
+        const value = Number(ctx.DIGITS()!.text);
+        return new ASTNumberLiteralExpression(text, text[0] === '-' ? -value : value);
       } else {
         return new ASTVarReference(text, text);
       }
@@ -155,8 +162,7 @@ export function expressionToAst(
       return expressionToAst(ctx.arrayExpr()!);
     } else {
       const text = ctx.STRING()!.text;
-      const escapes: Record<string, string> = { n: '\n', t: '\t', r: '\r', '0': '\0' };
-      const value = text.slice(1, text.length - 1).replace(/\\(.)/g, (_, char) => escapes[char] ?? char);
+      const value = text.slice(1, text.length - 1).replace(/\\(.)/g, (_, char) => ESCAPES[char] ?? char);
       return new ASTStringLiteralExpression(ctx.text, value);
     }
   } else if (ctx instanceof ArrayExprContext) {
