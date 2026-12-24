@@ -245,7 +245,6 @@ export class CodeGen implements ICodeGen {
       this.emit('pop lr');
       this.emit('bnz r7, lr');
     } else {
-      this.emit('stw r1, console_writei');
       this.emit('hcf');
     }
   }

@@ -1,5 +1,6 @@
 export function cProgram8() {
   return `
+  #include <stdlib>
   int main() {
     int a[5];
     int i = 0;
@@ -13,7 +14,7 @@ export function cProgram8() {
       s = s + a[i];
       i = i + 1;
     }
-    return s;
+    printf("%d", s);
   }
   `;
 }

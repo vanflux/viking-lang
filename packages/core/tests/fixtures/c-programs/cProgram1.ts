@@ -1,5 +1,6 @@
 export function cProgram1() {
   return `
+  #include <stdlib>
   int main() {
     int a = 1;
     int b = 2;
@@ -32,7 +33,7 @@ export function cProgram1() {
       (((a + b) + (c + d) + (e + f)) + ((a + b) + (c + d) + (e + f))) + (((a + b) + (c + d) + (e + f)) + ((a + b) + (c + d) + (e + double(c))))) +
       ((((a + b) + (c + d) + (e + f)) + ((a + b) + (c + d) + (e + f))) + (((a + b) + (c + d) + (e + mul(2, 3))) + ((a + b) + (c + d) + (e + double(c))))
     )));
-    return sum;
+    printf("%d", sum);
   }
 
   int double(int a) {

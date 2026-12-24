@@ -18,21 +18,21 @@ import { compile, compileAndRun } from '../../fixtures/functions';
 
 describe('Complete program tests', () => {
   [
-    { code: cProgram1(), expected: [ 1344 ] },
-    { code: cProgram2(), expected: [ 6765 ] },
-    { code: cProgram3(), expected: [ 5 ] },
-    { code: cProgram4(), expected: [ 95 ] },
-    { code: cProgram5(), expected: [ 60 ] },
-    { code: cProgram6(), expected: [ 60 ] },
-    { code: cProgram7(), expected: [ 60 ] },
-    { code: cProgram8(), expected: [ 25 ] },
-    { code: cProgram9(), expected: [ 55 ] },
-    { code: cProgram10(), expected: [ 27 ] },
-    { code: cProgram11(), expected: [ 42 ] },
-    { code: cProgram12(), expected: [ 1030 ] },
-    { code: cProgram13(), expected: [ 1100 ] },
-    { code: cProgram14(), expected: [ 110 ] },
-    { code: cProgram15(), expected: [ 55 ] },
+    { code: cProgram1(), expected: [1344] },
+    { code: cProgram2(), expected: [6765] },
+    { code: cProgram3(), expected: [5] },
+    { code: cProgram4(), expected: [95] },
+    { code: cProgram5(), expected: [60] },
+    { code: cProgram6(), expected: [60] },
+    { code: cProgram7(), expected: [60] },
+    { code: cProgram8(), expected: [25] },
+    { code: cProgram9(), expected: [55] },
+    { code: cProgram10(), expected: [27] },
+    { code: cProgram11(), expected: [42] },
+    { code: cProgram12(), expected: [1030] },
+    { code: cProgram13(), expected: [1100] },
+    { code: cProgram14(), expected: [110] },
+    { code: cProgram15(), expected: [55] },
   ].forEach(({ code, expected }, i) => {
     it(`Compile and run program ${i + 1}`, async () => {
       expect(await compileAndRun(code)).to.deep.eq({ numbers: expected, chars: [] });
@@ -41,91 +41,96 @@ describe('Complete program tests', () => {
 });
 
 describe('Strings and output', () => {
+  it('Does not print the value returned from main', async () => {
+    const code = 'int main() { return 7; }';
+    expect(await compileAndRun(code)).to.deep.eq({ numbers: [], chars: [] });
+  });
+
   it('Stores a string literal as a 0-terminated word array', async () => {
-    const code = 'int main() { int s = "AB"; return s[0] + s[1] + s[2]; }';
+    const code = '#include <stdlib>\nint main() { int s = "AB"; printf("%d", s[0] + s[1] + s[2]); }';
     expect(await compileAndRun(code)).to.deep.eq({ numbers: [131], chars: [] });
   });
 
   it('Passes missing trailing arguments as 0', async () => {
-    const code = 'int pick(int a, int b) { return a + b; } int main() { return pick(5); }';
+    const code = '#include <stdlib>\nint pick(int a, int b) { return a + b; } int main() { printf("%d", pick(5)); }';
     expect(await compileAndRun(code)).to.deep.eq({ numbers: [5], chars: [] });
   });
 
   it('Writes to the console ports through the builtins', async () => {
-    const code = 'int main() { consolewritei[0] = 12; consolewritec[0] = 65; return 0; }';
-    expect(await compileAndRun(code)).to.deep.eq({ numbers: [12, 0], chars: ['A'] });
+    const code = 'int main() { consolewritei[0] = 12; consolewritec[0] = 65; }';
+    expect(await compileAndRun(code)).to.deep.eq({ numbers: [12], chars: ['A'] });
   });
 
   it('print writes a string and println adds a newline', async () => {
-    const code = '#include <stdlib>\nint main() { print("ab"); println("c"); return 0; }';
-    expect(await compileAndRun(code)).to.deep.eq({ numbers: [0], chars: ['a', 'b', 'c', '\n'] });
+    const code = '#include <stdlib>\nint main() { print("ab"); println("c"); }';
+    expect(await compileAndRun(code)).to.deep.eq({ numbers: [], chars: ['a', 'b', 'c', '\n'] });
   });
 
   it('printf replaces %d and %c with the arguments', async () => {
-    const code = '#include <stdlib>\nint main() { printf("%d,%c,%d", 7, 66, -3); return 0; }';
-    expect(await compileAndRun(code)).to.deep.eq({ numbers: [7, -3, 0], chars: [',', 'B', ','] });
+    const code = '#include <stdlib>\nint main() { printf("%d,%c,%d", 7, 66, -3); }';
+    expect(await compileAndRun(code)).to.deep.eq({ numbers: [7, -3], chars: [',', 'B', ','] });
   });
 
   it('printf writes %% and a trailing % as %', async () => {
-    const code = '#include <stdlib>\nint main() { printf("1%%2%"); return 0; }';
-    expect(await compileAndRun(code)).to.deep.eq({ numbers: [0], chars: ['1', '%', '2', '%'] });
+    const code = '#include <stdlib>\nint main() { printf("1%%2%"); }';
+    expect(await compileAndRun(code)).to.deep.eq({ numbers: [], chars: ['1', '%', '2', '%'] });
   });
 
   it('printf understands escapes in the format', async () => {
-    const code = '#include <stdlib>\nint main() { printf("a\\tb\\n"); return 0; }';
-    expect(await compileAndRun(code)).to.deep.eq({ numbers: [0], chars: ['a', '\t', 'b', '\n'] });
+    const code = '#include <stdlib>\nint main() { printf("a\\tb\\n"); }';
+    expect(await compileAndRun(code)).to.deep.eq({ numbers: [], chars: ['a', '\t', 'b', '\n'] });
   });
 });
 
 describe('String functions', () => {
   it('strlen counts the characters', async () => {
-    const code = '#include <stdlib>\nint main() { return strlen("hello"); }';
+    const code = '#include <stdlib>\nint main() { printf("%d", strlen("hello")); }';
     expect(await compileAndRun(code)).to.deep.eq({ numbers: [5], chars: [] });
   });
 
   it('strcmp returns 0 for equal strings', async () => {
-    const code = '#include <stdlib>\nint main() { return strcmp("abc", "abc"); }';
+    const code = '#include <stdlib>\nint main() { printf("%d", strcmp("abc", "abc")); }';
     expect(await compileAndRun(code)).to.deep.eq({ numbers: [0], chars: [] });
   });
 
   it('strcmp returns the difference of the first different characters', async () => {
-    const code = '#include <stdlib>\nint main() { return strcmp("abc", "abd"); }';
+    const code = '#include <stdlib>\nint main() { printf("%d", strcmp("abc", "abd")); }';
     expect(await compileAndRun(code)).to.deep.eq({ numbers: [-1], chars: [] });
   });
 
   it('strcmp puts the shorter string first', async () => {
-    const code = '#include <stdlib>\nint main() { return strcmp("ab", "abc"); }';
+    const code = '#include <stdlib>\nint main() { printf("%d", strcmp("ab", "abc")); }';
     expect(await compileAndRun(code)).to.deep.eq({ numbers: [-99], chars: [] });
   });
 
   it('strcmp puts the longer string last', async () => {
-    const code = '#include <stdlib>\nint main() { return strcmp("abc", "ab"); }';
+    const code = '#include <stdlib>\nint main() { printf("%d", strcmp("abc", "ab")); }';
     expect(await compileAndRun(code)).to.deep.eq({ numbers: [99], chars: [] });
   });
 
   it('strcpy copies the string and its ending 0', async () => {
-    const code = '#include <stdlib>\nint main() { int b[4] = [9, 9, 9, 9]; strcpy(b, "hi"); print(b); return b[2]; }';
+    const code = '#include <stdlib>\nint main() { int b[4] = [9, 9, 9, 9]; strcpy(b, "hi"); printf("%d", b[2]); print(b); }';
     expect(await compileAndRun(code)).to.deep.eq({ numbers: [0], chars: ['h', 'i'] });
   });
 
   it('strcat appends to the end', async () => {
-    const code = '#include <stdlib>\nint main() { int b[8]; strcpy(b, "ab"); strcat(b, "cd"); print(b); return strlen(b); }';
+    const code = '#include <stdlib>\nint main() { int b[8]; strcpy(b, "ab"); strcat(b, "cd"); printf("%d", strlen(b)); print(b); }';
     expect(await compileAndRun(code)).to.deep.eq({ numbers: [4], chars: ['a', 'b', 'c', 'd'] });
   });
 
   it('strchr returns the address of the character', async () => {
-    const code = '#include <stdlib>\nint main() { int s = "hello"; return strchr(s, 108) - s; }';
+    const code = '#include <stdlib>\nint main() { int s = "hello"; printf("%d", strchr(s, 108) - s); }';
     expect(await compileAndRun(code)).to.deep.eq({ numbers: [4], chars: [] });
   });
 
   it('strchr returns 0 when the character is missing', async () => {
-    const code = '#include <stdlib>\nint main() { return strchr("hello", 122); }';
+    const code = '#include <stdlib>\nint main() { printf("%d", strchr("hello", 122)); }';
     expect(await compileAndRun(code)).to.deep.eq({ numbers: [0], chars: [] });
   });
 
   it('strdup makes a separate copy', async () => {
-    const code = '#include <stdlib>\nint main() { int s = "ab"; int d = strdup(s); d[0] = 67; print(d); print(s); return 0; }';
-    expect(await compileAndRun(code)).to.deep.eq({ numbers: [0], chars: ['C', 'b', 'a', 'b'] });
+    const code = '#include <stdlib>\nint main() { int s = "ab"; int d = strdup(s); d[0] = 67; print(d); print(s); }';
+    expect(await compileAndRun(code)).to.deep.eq({ numbers: [], chars: ['C', 'b', 'a', 'b'] });
   });
 });
 

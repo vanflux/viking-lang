@@ -1,5 +1,6 @@
 export function cProgram11() {
   return `
+  #include <stdlib>
   int six(int a, int b, int c, int d, int e, int f) {
     return a - b + c - d + e - f + f + f;
   }
@@ -13,7 +14,7 @@ export function cProgram11() {
     } else {
       x = f;
     }
-    return r + r2 + x + a + f;
+    printf("%d", r + r2 + x + a + f);
   }
   `;
 }

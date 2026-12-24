@@ -31,9 +31,9 @@ describe('build', () => {
   });
 
   it('runs the viking-lang examples', async () => {
-    expect((await run('viking', example('viking', 'Fibonacci'))).output).toBe('144');
-    expect((await run('viking', example('viking', 'Bubble sort'))).output).toBe('88');
-    expect((await run('viking', example('viking', 'Linked list'))).output).toBe('55');
+    expect((await run('viking', example('viking', 'Fibonacci'))).output).toBe('fib(12) = 144\n');
+    expect((await run('viking', example('viking', 'Bubble sort'))).output).toBe('-3 0 5 7 19 23 42 88 \n');
+    expect((await run('viking', example('viking', 'Linked list'))).output).toBe('sum = 55\n');
   });
 
   it('maps symbols to assembly lines', () => {

@@ -8,7 +8,7 @@ export function cProgram14() {
     int b = malloc(2);
     int c = malloc(2);
     free(0);
-    return (b - a) + (c - a) + b[-1] + c[-1] + 100;
+    printf("%d", (b - a) + (c - a) + b[-1] + c[-1] + 100);
   }
   `;
 }

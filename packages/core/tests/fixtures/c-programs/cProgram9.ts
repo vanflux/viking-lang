@@ -1,5 +1,6 @@
 export function cProgram9() {
   return `
+  #include <stdlib>
   int fill(int p, int n, int v) {
     int i = 0;
     while (i < n) {
@@ -14,7 +15,7 @@ export function cProgram9() {
     int x = b[0] + b[1] + b[3];
     int c[3];
     fill(c, 3, 10);
-    return x + c[0] + c[1] + c[2] + b[-0];
+    printf("%d", x + c[0] + c[1] + c[2] + b[-0]);
   }
   `;
 }

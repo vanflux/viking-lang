@@ -1,5 +1,7 @@
+#include <stdlib>
+
 int main() {
-  return fib(12);
+  printf("fib(12) = %d\n", fib(12));
 }
 
 int fib(int n) {

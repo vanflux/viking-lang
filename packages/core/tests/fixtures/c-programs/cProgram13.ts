@@ -24,7 +24,7 @@ export function cProgram13() {
     if (d < b) {
       split = 10000;
     }
-    return sum + reused + split + c[-1] + d[-1];
+    printf("%d", sum + reused + split + c[-1] + d[-1]);
   }
   `;
 }

@@ -1,5 +1,6 @@
 export function cProgram12() {
   return `
+  #include <stdlib>
   int counter = 5;
   int table[4] = [10, -20, 30];
   
@@ -18,7 +19,7 @@ export function cProgram12() {
       counter2 = counter2 + table[i];
       i = i + 1;
     }
-    return counter2 + total;
+    printf("%d", counter2 + total);
   }
   int total = 1000;
   `;

@@ -1,5 +1,6 @@
 export function cProgram4() {
   return `
+  #include <stdlib>
   int main() {
     int a0 = 1;
     int b0 = 2;
@@ -8,7 +9,7 @@ export function cProgram4() {
     int e0 = 5;
     int temp = test() + test();
     int r0 = a0 + b0 + c0 + d0 + e0 + temp;
-    return r0;
+    printf("%d", r0);
   }
 
   int test() {

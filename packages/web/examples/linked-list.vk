@@ -7,7 +7,7 @@ int main() {
     head = push(head, i);
     i = i + 1;
   }
-  return sum(head);
+  printf("sum = %d\n", sum(head));
 }
 
 int push(int head, int value) {

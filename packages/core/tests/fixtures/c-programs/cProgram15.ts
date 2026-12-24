@@ -25,7 +25,7 @@ export function cProgram15() {
     int big = malloc(20000);
     int fail = 0;
     if (big) { fail = 1; }
-    return sum + fail;
+    printf("%d", sum + fail);
   }
   `;
 }

@@ -121,8 +121,9 @@ tests/
 - **Data section:** after all functions, codegen emits one data line per global (`__g_<name> w0 w1 …`) and
   one per string literal, numbered by codegen as it meets them (`__s_<n> c0 c1 … 0`: a 0-terminated word array whose
   address the move loads), and finally `__heap_start 0`. The heap starts there.
-- Program entry: the code starts with a jump to `main_0`. `main`'s epilogue writes `r1` to `console_writei` and runs
-  `hcf`, so **the value returned from `main` is always the last number written to the console**. Tests rely on this.
+- Program entry: the code starts with a jump to `main_0`. `main`'s epilogue only runs `hcf`: **the value returned from
+  `main` is not printed or kept anywhere**, and `main` may end without a return. Programs show results with the stdlib
+  (`printf("%d", x)`), and tests observe what they print.
 - `CodeGen.generate` `console.log`s the SSA before and after allocation for debugging. Tests suppress the output
   through `mocha-suppress-logs`.
 
@@ -163,13 +164,14 @@ Identifiers cannot contain `_` (lexer `ID` rule). The compiler relies on that: t
 
 - Add compiler programs as fixtures in `tests/fixtures/c-programs/cProgramN.ts` (a function returning the source
   string). Register them in `tests/integration/compiler/programs.test.ts` with the expected
-  `{ numbers: [<main's return value>], chars: [] }`. `compileAndRun` runs the real assembler and simulator, so this
+  `{ numbers: [<printed numbers>], chars: [<printed chars>] }`. The fixtures include the stdlib and end `main` with
+  `printf("%d", result)`. `compileAndRun` runs the real assembler and simulator, so this
   is the main end-to-end check for codegen changes.
 - To debug a program, put it in `src/entry.ts` and run `npm start`. The playground prints the SSA, the allocated
   SSA, the generated asm and the simulation output.
 - The assembler tests compare against hex produced by the official Viking assembler. Treat those expected strings as
   ground truth; don't update them to match new output.
-- All tests should pass (147 today), and `npx tsc --noEmit` should be clean, before you finish a change. Programs that use
+- All tests should pass (148 today), and `npx tsc --noEmit` should be clean, before you finish a change. Programs that use
   `malloc`/`free` must start with `#include <stdlib>`.
 
 ## Operations

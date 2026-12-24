@@ -1,7 +1,8 @@
 export function cProgram2() {
   return `
+  #include <stdlib>
   int main() {
-    return fib(20);
+    printf("%d", fib(20));
   }
 
   int fib(int n) {

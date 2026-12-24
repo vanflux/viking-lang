@@ -1,8 +1,15 @@
+#include <stdlib>
+
 int values[8] = [42, 7, -3, 19, 0, 88, 5, 23];
 
 int main() {
   sort(values, 8);
-  return values[7];
+  int i = 0;
+  while (i < 8) {
+    printf("%d ", values[i]);
+    i = i + 1;
+  }
+  printf("\n");
 }
 
 int sort(int list, int n) {
