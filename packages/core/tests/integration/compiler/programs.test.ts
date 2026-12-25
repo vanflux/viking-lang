@@ -291,6 +291,24 @@ describe('Char type and literals', () => {
 });
 
 describe('Compiler errors', () => {
+  it('Folds constants to the values the hardware computes', async () => {
+    const { numbers } = await compileAndRun(`#include <stdlib>
+    int add(int a, int b) { return a + b; }
+    int mul(int a, int b) { return a * b; }
+    int div(int a, int b) { return a / b; }
+    int lt(int a, int b) { return a < b; }
+    int gt(int a, int b) { return a > b; }
+    int eq(int a, int b) { return a == b; }
+    int neg(int a) { return -a; }
+    int main() {
+      printf("%d %d %d %d ", 30000 + 30000, add(30000, 30000), 300 * 300, mul(300, 300));
+      printf("%d %d %d %d ", -7 / 2, div(-7, 2), 65535 < 0, lt(65535, 0));
+      printf("%d %d %d %d ", 3 > 2, gt(3, 2), 65536 == 0, eq(65536, 0));
+      printf("%d %d", -(-32768), neg(-32768));
+    }`);
+    expect(numbers).to.deep.equal([-5536, -5536, 24464, 24464, -3, -3, 1, 1, 1, 1, 1, 1, -32768, -32768]);
+  });
+
   it('Rejects non-constant global initializers', () => {
     expect(() => compile('int a = 1; int b = a; int main() { return b; }')).to.throw('Global initializer must be constant');
   });
@@ -307,7 +325,7 @@ describe('Compiler errors', () => {
 
   it('Includes the stdlib only when asked', () => {
     expect(compile('int main() { return 1; }').code).not.to.contain('malloc');
-    expect(compile('#include <stdlib>\nint main() { return 1; }').code).to.contain('malloc');
+    expect(compile('#include <stdlib>\nint main() { return malloc(1); }').code).to.contain('malloc');
     expect(() => compile('int main() { return malloc(1); }')).to.throw();
   });
 

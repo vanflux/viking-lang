@@ -97,7 +97,7 @@ tests/
      `m + i * 10` and `m[i][j]` loads at `m[i] + j * 2`.
    - The SSA lowering is a direct translation with no optimizations: every index emits `index * size` and an add, even
      for literals, 0 or a size of 1 (`a[0]` is `_T = 0`, `_T * 2`, `a0 + …`), and `p - q` always divides by the element
-     size. Constant folding and cheaper forms (shifts, adds) belong to a later optimization pass, which does not exist yet.
+     size. Constant folding and cheaper forms (shifts, adds) belong to the optimizer (step 4).
    - `a == b` becomes `(a - b) <u 1`, `a != b` becomes `0 <u (a - b)`, and `&&`/`||` become `&`/`|` of `0 <u x` on
      both sides: there are no new blocks inside expressions, so **both sides of `&&` and `||` always run** (no
      short-circuit).
@@ -113,12 +113,31 @@ tests/
      not know where it lives.
    - `SSA.toString()` output is snapshot-tested (`tests/integration/compiler/ssa-ir/*.test.ts`), so any
      change to block or variable naming breaks those tests.
-4. **Register allocation** (`register-allocator/linear-scan.ts`): this is a simplified per-block linear scan. It
+4. **Optimizer** (`optimizer/`): `optimize(ssa)` runs every pass in `OPTIMIZATIONS` again and again until none of
+   them changes anything. A pass is a class extending `Optimization` (`optimization.ts`) with one method, `run(ssa): boolean` (true when it
+   changed something), one file each:
+   - `constant-folding.ts`: a binary or unary operation on number literals becomes a move of the result, computed
+     like the hardware does (16-bit wrap, signed `<`/`>`, `/` truncates; division by 0 is never folded).
+   - `copy-propagation.ts`: after `x = y` or `x = 5`, reads of `x` read `y` or `5` instead.
+   - `dead-code-elimination.ts`: removes instructions whose `dest` is never read and that have no side effects.
+   - `unreachable-block-elimination.ts`: keeps only the blocks reached from `main_0` through branches and calls, from
+     `allBlocks` and `blocksPerFunction` (a function left with no blocks is deleted from the map). So functions that are
+     never called, stdlib ones included, are not emitted, and calling an undefined function only throws when the call
+     is reachable.
+
+   Passes only use the generic instruction API: `dest` (the variable written, if any), `uses()` (the variables read),
+   `replaceUse(old, value)` (false when that operand can't take `value`) and `hasSideEffects` (branches, `RET`, `CALL`,
+   `LOAD` because of IO ports, and `STORE`). Literals may only go where codegen accepts them: binary, unary, move, `RET` and
+   call arguments. A `BR.NZ` condition and `LOAD`/`STORE` operands only take variables, and branch params are never
+   replaced: two args of a block inheriting the same param would get the same register. Every variable object has
+   one definition, and a block only reads variables of another block through its args. `genSSA` in the tests does not
+   optimize; `CodeGen.generate` does.
+5. **Register allocation** (`register-allocator/linear-scan.ts`): this is a simplified per-block linear scan. It
    writes the result straight onto `SSAVariable.register` (`'r1'`–`'r4'`) or `SSAVariable.stackPos` (a byte offset,
    multiple of 2). Branch targets inherit the allocations of the incoming params from the first predecessor
    processed. A variable that is never used after its definition gets no allocation, and codegen skips
    instructions whose destination has none.
-5. **Code generation** (`code-gen/codegen.ts`, `CodeGen implements ICodeGen`): walks the SSA and emits assembly text.
+6. **Code generation** (`code-gen/codegen.ts`, `CodeGen implements ICodeGen`): walks the SSA and emits assembly text.
 
 ### Code-gen conventions (must stay consistent with each other)
 
@@ -151,7 +170,7 @@ tests/
 - Program entry: the code starts with a jump to `main_0`. `main`'s epilogue only runs `hcf`: **the value returned from
   `main` is not printed or kept anywhere**, and `main` may end without a return. Programs show results with the stdlib
   (`printf("%d", x)`), and tests observe what they print.
-- `CodeGen.generate` `console.log`s the SSA before and after allocation for debugging. Tests suppress the output
+- `CodeGen.generate` `console.log`s the SSA before and after optimizing and after allocation for debugging. Tests suppress the output
   through `mocha-suppress-logs`.
 
 ### Language support status
@@ -209,7 +228,7 @@ Identifiers cannot contain `_` (lexer `ID` rule). The compiler relies on that: t
   SSA, the generated asm and the simulation output.
 - The assembler tests compare against hex produced by the official Viking assembler. Treat those expected strings as
   ground truth; don't update them to match new output.
-- All tests should pass (178 today), and `npx tsc --noEmit` should be clean, before you finish a change. Programs that use
+- All tests should pass (181 today), and `npx tsc --noEmit` should be clean, before you finish a change. Programs that use
   `malloc`/`free` must start with `#include <stdlib>`.
 
 ## Operations
@@ -239,7 +258,7 @@ The reference is the *Viking CPU - Manual de referência v0.5*. Every operation 
   index 0, skipped the multiply for `char`, wrote `* 2` as `x + x`, and only divided `p - q` for word pointers. Each
   looked small, but together they made the lowering hard to follow and the SSA output different for the same operation.
   They were removed: an index is always `index * size` plus an add. Any optimization (constant folding, shifts instead
-  of `mul`, removing repeated work) goes in a separate pass after SSA is built, which does not exist yet.
+  of `mul`, removing repeated work) goes in a pass in `optimizer/`.
 - `Compiler.compile` throws `CompilerSyntaxError` (`issues: { line, column, message }[]`) on any lexer or parser error.
   Lines are relative to the user program, not to the prepended libraries.
 - `Simulation.run()` yields to the event loop about every 16 ms even with a step interval of 0. Keep it that way: without

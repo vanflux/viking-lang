@@ -11,6 +11,7 @@ import { preprocess } from './preprocessor';
 export * from './ast-ir';
 export * from './code-gen';
 export * from './lex-parser';
+export * from './optimizer';
 export * from './preprocessor';
 export * from './register-allocator';
 export * from './ssa-ir';

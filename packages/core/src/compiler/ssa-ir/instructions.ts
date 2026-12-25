@@ -3,32 +3,45 @@ import { SSAValue, SSAVariable } from "./values";
 
 export abstract class SSAInstruction {
   public __base = 'ssa_instruction';
-  
-  public abstract variables(): SSAVariable[];
+  public dest?: SSAVariable;
+  public hasSideEffects = false;
+
+  public abstract uses(): SSAVariable[];
+  public abstract replaceUse(old: SSAVariable, value: SSAValue): boolean;
   public abstract toString(): string;
+
+  public variables() {
+    return [...(this.dest ? [this.dest] : []), ...this.uses()];
+  }
 }
 
 export abstract class SSABranchInstruction extends SSAInstruction {
+  public hasSideEffects = true;
+
   public abstract setBlock(block: SSABlock): SSABranchInstruction;
 }
 
 export class SSABranchGoInstruction extends SSABranchInstruction {
-  constructor(public dest: SSABlock, public params: SSAVariable[]) {super()}
+  constructor(public target: SSABlock, public params: SSAVariable[]) {super()}
 
   setBlock(block: SSABlock) {
-    this.dest.args.forEach(arg => this.params.push(block.getVar(arg.variable.base, false)));
-    this.dest.registerArgsChangeHandler(arg => {
+    this.target.args.forEach(arg => this.params.push(block.getVar(arg.variable.base, false)));
+    this.target.registerArgsChangeHandler(arg => {
       this.params.push(block.getVar(arg.variable.base, false));
     });
     return this;
   }
 
-  variables() {
+  uses() {
     return this.params;
   }
 
+  replaceUse() {
+    return false;
+  }
+
   public toString(): string {
-    return `BR.GO ${this.dest.id}(${this.params.map(x => x.toString()).join(', ')})`;
+    return `BR.GO ${this.target.id}(${this.params.map(x => x.toString()).join(', ')})`;
   }
 }
 
@@ -43,8 +56,14 @@ export class SSABranchNZInstruction extends SSABranchInstruction {
     return this;
   }
 
-  variables() {
+  uses() {
     return [this.input, ...this.paramsTrue, ...this.paramsFalse];
+  }
+
+  replaceUse(old: SSAVariable, value: SSAValue) {
+    if (this.input !== old || !(value instanceof SSAVariable)) return false;
+    this.input = value;
+    return true;
   }
 
   public toString(): string {
@@ -57,8 +76,14 @@ export class SSABranchNZInstruction extends SSABranchInstruction {
 export class SSAMoveInstruction extends SSAInstruction {
   constructor(public dest: SSAVariable, public input: SSAValue) {super()}
   
-  variables() {
-    return [this.dest, ...(this.input instanceof SSAVariable ? [this.input] : [])];
+  uses() {
+    return this.input instanceof SSAVariable ? [this.input] : [];
+  }
+
+  replaceUse(old: SSAVariable, value: SSAValue) {
+    if (this.input !== old) return false;
+    this.input = value;
+    return true;
   }
 
   public toString(): string {
@@ -69,8 +94,14 @@ export class SSAMoveInstruction extends SSAInstruction {
 export class SSAUnaryInstruction extends SSAInstruction {
   constructor(public dest: SSAVariable, public input: SSAValue, public operation: string) {super()}
   
-  variables() {
-    return [this.dest, ...(this.input instanceof SSAVariable ? [this.input] : [])];
+  uses() {
+    return this.input instanceof SSAVariable ? [this.input] : [];
+  }
+
+  replaceUse(old: SSAVariable, value: SSAValue) {
+    if (this.input !== old) return false;
+    this.input = value;
+    return true;
   }
 
   public toString(): string {
@@ -81,8 +112,15 @@ export class SSAUnaryInstruction extends SSAInstruction {
 export class SSABinaryInstruction extends SSAInstruction {
   constructor(public dest: SSAVariable, public left: SSAValue, public right: SSAValue, public operation: string) {super()}
   
-  variables() {
-    return [this.dest, ...(this.left instanceof SSAVariable ? [this.left] : []), ...(this.right instanceof SSAVariable ? [this.right] : [])];
+  uses() {
+    return [this.left, this.right].filter(value => value instanceof SSAVariable) as SSAVariable[];
+  }
+
+  replaceUse(old: SSAVariable, value: SSAValue) {
+    if (this.left !== old && this.right !== old) return false;
+    if (this.left === old) this.left = value;
+    if (this.right === old) this.right = value;
+    return true;
   }
 
   public toString(): string {
@@ -91,10 +129,18 @@ export class SSABinaryInstruction extends SSAInstruction {
 }
 
 export class SSARetInstruction extends SSAInstruction {
+  public hasSideEffects = true;
+
   constructor(public retVar: SSAValue) {super()}
   
-  variables() {
-    return [...(this.retVar instanceof SSAVariable ? [this.retVar] : [])];
+  uses() {
+    return this.retVar instanceof SSAVariable ? [this.retVar] : [];
+  }
+
+  replaceUse(old: SSAVariable, value: SSAValue) {
+    if (this.retVar !== old) return false;
+    this.retVar = value;
+    return true;
   }
 
   public toString(): string {
@@ -103,10 +149,18 @@ export class SSARetInstruction extends SSAInstruction {
 }
 
 export class SSACallInstruction extends SSAInstruction {
+  public hasSideEffects = true;
+
   constructor(public func: SSABlock, public dest: SSAVariable, public args: SSAValue[]) {super()}
   
-  variables() {
-    return [this.dest, ...this.args.filter(arg => arg instanceof SSAVariable) as SSAVariable[]];
+  uses() {
+    return this.args.filter(arg => arg instanceof SSAVariable) as SSAVariable[];
+  }
+
+  replaceUse(old: SSAVariable, value: SSAValue) {
+    if (!this.args.includes(old)) return false;
+    this.args = this.args.map(arg => (arg === old ? value : arg));
+    return true;
   }
 
   public toString(): string {
@@ -115,10 +169,18 @@ export class SSACallInstruction extends SSAInstruction {
 }
 
 export class SSALoadInstruction extends SSAInstruction {
+  public hasSideEffects = true;
+
   constructor(public dest: SSAVariable, public address: SSAVariable, public bytes: number) {super()}
 
-  variables() {
-    return [this.dest, this.address];
+  uses() {
+    return [this.address];
+  }
+
+  replaceUse(old: SSAVariable, value: SSAValue) {
+    if (this.address !== old || !(value instanceof SSAVariable)) return false;
+    this.address = value;
+    return true;
   }
 
   public toString(): string {
@@ -127,10 +189,19 @@ export class SSALoadInstruction extends SSAInstruction {
 }
 
 export class SSAStoreInstruction extends SSAInstruction {
+  public hasSideEffects = true;
+
   constructor(public address: SSAVariable, public value: SSAVariable, public bytes: number) {super()}
 
-  variables() {
+  uses() {
     return [this.address, this.value];
+  }
+
+  replaceUse(old: SSAVariable, value: SSAValue) {
+    if ((this.address !== old && this.value !== old) || !(value instanceof SSAVariable)) return false;
+    if (this.address === old) this.address = value;
+    if (this.value === old) this.value = value;
+    return true;
   }
 
   public toString(): string {
@@ -141,8 +212,12 @@ export class SSAStoreInstruction extends SSAInstruction {
 export class SSAFrameAddressInstruction extends SSAInstruction {
   constructor(public dest: SSAVariable, public offsetWords: number, public sizeWords: number) {super()}
 
-  variables() {
-    return [this.dest];
+  uses() {
+    return [];
+  }
+
+  replaceUse() {
+    return false;
   }
 
   public toString(): string {

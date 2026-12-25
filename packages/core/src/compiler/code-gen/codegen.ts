@@ -1,6 +1,7 @@
 import { ICodeGen } from '.';
 import { Ast } from '../ast-ir';
 import { LinearScan } from '../register-allocator';
+import { optimize } from '../optimizer';
 import { SSA } from '../ssa-ir';
 import { SSABlockArgument } from '../ssa-ir/blocks';
 import {
@@ -48,6 +49,10 @@ export class CodeGen implements ICodeGen {
     this.strings = [];
     const ssaIr = new SSA(astIr);
     console.log('[SSA]');
+    console.log(ssaIr.toString());
+    optimize(ssaIr);
+    console.log();
+    console.log('[SSA Optimized]');
     console.log(ssaIr.toString());
     const registerAllocator = new LinearScan();
     registerAllocator.process(ssaIr, {
@@ -197,8 +202,8 @@ export class CodeGen implements ICodeGen {
           this.parallelMove(this.blockArgMoves(instruction.paramsFalse, instruction.destFalse.args), comment);
           this.emit(`bnz r7, ${instruction.destFalse.id}`, comment);
         } else if (instruction instanceof SSABranchGoInstruction) {
-          this.parallelMove(this.blockArgMoves(instruction.params, instruction.dest.args), comment);
-          this.emit(`bnz r7, ${instruction.dest.id}`, comment);
+          this.parallelMove(this.blockArgMoves(instruction.params, instruction.target.args), comment);
+          this.emit(`bnz r7, ${instruction.target.id}`, comment);
         } else if (instruction instanceof SSARetInstruction) {
           const retVar = instruction.retVar;
           if (retVar instanceof SSALiteralNumberValue) {
@@ -269,7 +274,7 @@ export class CodeGen implements ICodeGen {
       '+': ['add', (x: number, y: number) => x + y, instruction.left, instruction.right],
       '-': ['sub', (x: number, y: number) => x - y, instruction.left, instruction.right],
       '<': ['slt', (x: number, y: number) => (x < y ? 1 : 0), instruction.left, instruction.right],
-      '>': ['slt', (x: number, y: number) => (y < x ? 1 : 0), instruction.right, instruction.left],
+      '>': ['slt', (x: number, y: number) => (x < y ? 1 : 0), instruction.right, instruction.left],
       '<u': ['sltu', (x: number, y: number) => ((x & 0xffff) < (y & 0xffff) ? 1 : 0), instruction.left, instruction.right],
       '&': ['and', (x: number, y: number) => x & y, instruction.left, instruction.right],
       '|': ['or', (x: number, y: number) => x | y, instruction.left, instruction.right],
@@ -325,7 +330,7 @@ export class CodeGen implements ICodeGen {
       );
     } else if (left instanceof SSALiteralNumberValue && right instanceof SSALiteralNumberValue) {
       this.withRegs([{ variable: dest, load: false }], ([d]) => {
-        this.emit(`ldi ${d}, ${opFn(left.value, right.value)}`, comment);
+        this.emit(`ldi ${d}, ${opFn((left.value << 16) >> 16, (right.value << 16) >> 16)}`, comment);
       });
     } else {
       throw new Error('Not implemented ' + comment);

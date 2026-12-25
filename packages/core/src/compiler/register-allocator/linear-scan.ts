@@ -104,7 +104,7 @@ export class LinearScan implements IRegisterAllocator {
       if (instruction instanceof SSABranchInstruction) {
         if (instruction instanceof SSABranchGoInstruction) {
           const argAllocations = instruction.params.map(param => allocations.get(param)!);
-          this.allocate(instruction.dest, argAllocations);
+          this.allocate(instruction.target, argAllocations);
         } else if (instruction instanceof SSABranchNZInstruction) {
           const trueArgAllocations = instruction.paramsTrue.map(param => allocations.get(param)!);
           this.allocate(instruction.destTrue, trueArgAllocations);
