@@ -36,8 +36,10 @@ export class SSABranchGoInstruction extends SSABranchInstruction {
     return this.params;
   }
 
-  replaceUse() {
-    return false;
+  replaceUse(old: SSAVariable, value: SSAValue) {
+    if (!this.params.includes(old) || !(value instanceof SSAVariable)) return false;
+    this.params = this.params.map(param => (param === old ? value : param));
+    return true;
   }
 
   public toString(): string {
@@ -61,8 +63,10 @@ export class SSABranchNZInstruction extends SSABranchInstruction {
   }
 
   replaceUse(old: SSAVariable, value: SSAValue) {
-    if (this.input !== old || !(value instanceof SSAVariable)) return false;
-    this.input = value;
+    if (!this.uses().includes(old) || !(value instanceof SSAVariable)) return false;
+    if (this.input === old) this.input = value;
+    this.paramsTrue = this.paramsTrue.map(param => (param === old ? value : param));
+    this.paramsFalse = this.paramsFalse.map(param => (param === old ? value : param));
     return true;
   }
 

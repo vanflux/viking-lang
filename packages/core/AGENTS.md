@@ -125,7 +125,14 @@ tests/
      faster.
    - `offset-reassociation.ts`: `y = x + a` (or `x - a`, `a + x`) followed by `z = y + b` (or `- b`) becomes
      `z = x + (a + b)`, so `a++` (`(a = a + 1) - 1`) leaves `a + 0`, which the identities remove.
-   - `copy-propagation.ts`: after `x = y` or `x = 5`, reads of `x` read `y` or `5` instead.
+   - `common-subexpression-elimination.ts`: inside one block, a binary or unary operation, a move of a `&symbol` or a
+     `FRAMEADDR` that repeats an earlier one with the same operation and operands (same variable object, same literal
+     or symbol) becomes a move of the earlier result. Operands are not reordered, so `a + b` and `b + a` stay apart.
+     `LOAD` is never reused: memory or an IO port may have changed.
+   - `copy-propagation.ts`: after `x = y` or `x = 5`, reads of `x` read `y` or `5` instead. Branch params only take `y`.
+   - `code-after-return-elimination.ts`: a `return` does not end its block, so everything after the first `RET` of a
+     block is removed (`if (a) { return 7; r = 1; }`). The branch after it usually goes too, which can leave its target
+     with fewer predecessors.
    - `dead-code-elimination.ts`: removes instructions whose `dest` is never read and that have no side effects.
    - `known-branch-elimination.ts`: a `BR.NZ` whose condition is moved from a number literal (`_T = 1`), or whose two
      sides are the same block with the same params, becomes a `BR.GO` to the side always taken. The other side is then
@@ -147,14 +154,15 @@ tests/
    Passes only use the generic instruction API: `dest` (the variable written, if any), `uses()` (the variables read),
    `replaceUse(old, value)` (false when that operand can't take `value`) and `hasSideEffects` (branches, `RET`, `CALL`,
    `LOAD` because of IO ports, and `STORE`). Literals may only go where codegen accepts them: binary, unary, move, `RET` and
-   call arguments. A `BR.NZ` condition and `LOAD`/`STORE` operands only take variables, and branch params are never
-   replaced: two args of a block inheriting the same param would get the same register. Every variable object has
+   call arguments. A `BR.NZ` condition, branch params and `LOAD`/`STORE` operands only take variables. A branch may pass
+   the same variable to several args (`BR.GO f_1(i0, x0, x0)`); the allocator handles it. Every variable object has
    one definition, and a block only reads variables of another block through its args. `genSSA` in the tests does not
    optimize; `CodeGen.generate` does.
 5. **Register allocation** (`register-allocator/linear-scan.ts`): this is a simplified per-block linear scan. It
    writes the result straight onto `SSAVariable.register` (`'r1'`–`'r4'`) or `SSAVariable.stackPos` (a byte offset,
    multiple of 2). Branch targets inherit the allocations of the incoming params from the first predecessor
-   processed. A variable that is never used after its definition gets no allocation, and codegen skips
+   processed; an arg whose inherited register or stack slot is already taken by an earlier arg of the same block
+   (the same variable passed twice) gets a fresh one. A variable that is never used after its definition gets no allocation, and codegen skips
    instructions whose destination has none.
 6. **Code generation** (`code-gen/codegen.ts`, `CodeGen implements ICodeGen`): walks the SSA and emits assembly text.
 
@@ -247,7 +255,7 @@ Identifiers cannot contain `_` (lexer `ID` rule). The compiler relies on that: t
   SSA, the generated asm and the simulation output.
 - The assembler tests compare against hex produced by the official Viking assembler. Treat those expected strings as
   ground truth; don't update them to match new output.
-- All tests should pass (185 today), and `npx tsc --noEmit` should be clean, before you finish a change. Programs that use
+- All tests should pass (188 today), and `npx tsc --noEmit` should be clean, before you finish a change. Programs that use
   `malloc`/`free` must start with `#include <stdlib>`.
 
 ## Operations

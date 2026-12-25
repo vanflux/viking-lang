@@ -1,6 +1,8 @@
 import { SSA } from '../ssa-ir';
 import { AlgebraicSimplification } from './algebraic-simplification';
 import { BlockMerging } from './block-merging';
+import { CodeAfterReturnElimination } from './code-after-return-elimination';
+import { CommonSubexpressionElimination } from './common-subexpression-elimination';
 import { ConstantFolding } from './constant-folding';
 import { CopyPropagation } from './copy-propagation';
 import { DeadCodeElimination } from './dead-code-elimination';
@@ -19,7 +21,9 @@ export const OPTIMIZATIONS: Optimization[] = [
   new AlgebraicSimplification(),
   new PowerOfTwoMultiplication(),
   new OffsetReassociation(),
+  new CommonSubexpressionElimination(),
   new CopyPropagation(),
+  new CodeAfterReturnElimination(),
   new DeadCodeElimination(),
   new KnownBranchElimination(),
   new EmptyBlockSkipping(),

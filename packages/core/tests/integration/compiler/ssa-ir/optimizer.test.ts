@@ -22,8 +22,7 @@ arr0 = FRAMEADDR 0 4
 _T4 = arr0 + 2
 _T5 = 6 + a0
 STORE _T4, _T5
-_T9 = arr0 + 2
-_T10 = LOAD _T9
+_T10 = LOAD _T4
 _T12 = _T10 - -4
 RET _T12`);
   });
@@ -101,8 +100,7 @@ BR.NZ b0 main_5(b0) main_6()
 
 main_5(int b0):
 _T0 = b0 - 1
-b1 = _T0
-BR.GO main_4(b1)
+BR.GO main_4(_T0)
 
 main_6():
 RET 0`);
@@ -138,5 +136,47 @@ RET _T1`);
     optimize(ssaIr);
     expect(ssaIr.toString()).to.equal(`main_0(int a0, int b0):
 RET b0`);
+  });
+
+  it('Reuses a repeated calculation of the same block', () => {
+    const ssaIr = genSSA(
+      genAst(`
+      int main(int a, int b) {
+        consolewritei[0] = a * b;
+        consolewritei[0] = a * b;
+        return -a + -a;
+      }
+    `)
+    );
+    optimize(ssaIr);
+    expect(ssaIr.toString()).to.equal(`main_0(int a0, int b0):
+_T0 = &console_writei
+_T4 = a0 * b0
+STORE _T0, _T4
+STORE _T0, _T4
+_T11 = - a0
+_T13 = _T11 + _T11
+RET _T13`);
+  });
+
+  it('Removes the code after a return', () => {
+    const ssaIr = genSSA(
+      genAst(`
+      int main(int a) {
+        int r = 0;
+        if (a) { return 7; r = 1; } else { r = 2; }
+        return r;
+      }
+    `)
+    );
+    optimize(ssaIr);
+    expect(ssaIr.toString()).to.equal(`main_0(int a0):
+BR.NZ a0 main_1() main_2()
+
+main_1():
+RET 7
+
+main_2():
+RET 2`);
   });
 });

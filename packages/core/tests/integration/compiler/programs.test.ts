@@ -309,6 +309,20 @@ describe('Compiler errors', () => {
     expect(numbers).to.deep.equal([-5536, -5536, 24464, 24464, -3, -3, 1, 1, 1, 1, 1, 1, -32768, -32768]);
   });
 
+  it('Keeps two block arguments apart when a branch passes them the same variable', async () => {
+    const { numbers } = await compileAndRun(`#include <stdlib>
+    int twice(int x, int i) {
+      int a = x;
+      int b = x;
+      while (i) { a = a + 1; b = b + 2; i = i - 1; }
+      return a * 100 + b;
+    }
+    int main() {
+      printf("%d", twice(1, 3));
+    }`);
+    expect(numbers).to.deep.equal([407]);
+  });
+
   it('Rejects non-constant global initializers', () => {
     expect(() => compile('int a = 1; int b = a; int main() { return b; }')).to.throw('Global initializer must be constant');
   });

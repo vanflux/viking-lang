@@ -49,7 +49,7 @@ export class LinearScan implements IRegisterAllocator {
     }
   }
 
-  private allocate(block: SSABlock, argAllocations?: Allocation[]) {
+  private allocate(block: SSABlock, argAllocations?: (Allocation | undefined)[]) {
     if (this.processedSsaBlocks.has(block)) return;
     this.processedSsaBlocks.add(block);
 
@@ -99,17 +99,16 @@ export class LinearScan implements IRegisterAllocator {
       }
     }
 
+    const inherit = (params: SSAVariable[]) =>
+      params.map((param, i) => (params.indexOf(param) === i ? allocations.get(param) : undefined));
     for (let i = 0; i < block.instructions.length; i++) {
       const instruction = block.instructions[i];
       if (instruction instanceof SSABranchInstruction) {
         if (instruction instanceof SSABranchGoInstruction) {
-          const argAllocations = instruction.params.map(param => allocations.get(param)!);
-          this.allocate(instruction.target, argAllocations);
+          this.allocate(instruction.target, inherit(instruction.params));
         } else if (instruction instanceof SSABranchNZInstruction) {
-          const trueArgAllocations = instruction.paramsTrue.map(param => allocations.get(param)!);
-          this.allocate(instruction.destTrue, trueArgAllocations);
-          const falseArgAllocations = instruction.paramsFalse.map(param => allocations.get(param)!);
-          this.allocate(instruction.destFalse, falseArgAllocations);
+          this.allocate(instruction.destTrue, inherit(instruction.paramsTrue));
+          this.allocate(instruction.destFalse, inherit(instruction.paramsFalse));
         }
       }
       for (const variable of liveRanges.getVariables()) {
