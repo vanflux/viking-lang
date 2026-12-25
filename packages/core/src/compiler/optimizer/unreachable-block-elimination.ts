@@ -3,6 +3,18 @@ import { SSABlock } from '../ssa-ir/blocks';
 import { SSABranchGoInstruction, SSABranchNZInstruction, SSACallInstruction } from '../ssa-ir/instructions';
 import { Optimization } from './optimization';
 
+/*
+Before:
+main_0():
+RET 0
+
+unused_0(int a0):
+RET a0
+
+After:
+main_0():
+RET 0
+*/
 export class UnreachableBlockElimination extends Optimization {
   public run(ssa: SSA) {
     const mainBlock = ssa.blocksPerFunction.get('main')?.[0];

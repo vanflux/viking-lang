@@ -2,6 +2,16 @@ import { SSA } from '../ssa-ir';
 import { Optimization } from './optimization';
 import { SSAVariable } from '../ssa-ir/values';
 
+/*
+Before:
+_T0 = a0 * 7
+_T1 = CALL f(a0)
+RET a0
+
+After:
+_T1 = CALL f(a0)
+RET a0
+*/
 export class DeadCodeElimination extends Optimization {
   public run(ssa: SSA) {
     const used = new Set<SSAVariable>();

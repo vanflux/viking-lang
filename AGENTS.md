@@ -18,6 +18,6 @@ npm workspaces monorepo. Read the guide of the package you are working on:
 
 ## Conventions
 
-- Do not add comments to the code.
+- Do not add comments to the code. The one exception: each pass in `packages/core/src/compiler/optimizer/` starts with a `/* Before: … After: … */` SSA example above its class; a new pass gets one too.
 - There is a single `package-lock.json`, at the root. Core uses TypeScript 4 and web uses TypeScript 7; npm keeps both.
 - `.github/workflows/publish.yml` runs on `v*` tags and publishes only `@vanflux/viking-core`.

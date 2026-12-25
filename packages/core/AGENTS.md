@@ -118,8 +118,27 @@ tests/
    changed something), one file each:
    - `constant-folding.ts`: a binary or unary operation on number literals becomes a move of the result, computed
      like the hardware does (16-bit wrap, signed `<`/`>`, `/` truncates; division by 0 is never folded).
+   - `algebraic-simplification.ts`: `x + 0`, `0 + x`, `x - 0`, `x * 1`, `1 * x` and `x / 1` become a move of `x`, and
+     `x * 0` a move of 0.
+   - `power-of-two-multiplication.ts`: `x * 2^k` (literal on either side, k ≥ 1) becomes k chained adds (`t = x + x`,
+     `t' = t + t`…), with new temporaries from `block.getTmp(true)`. `mul` calls the `mulsi3` routine, so this is much
+     faster.
+   - `offset-reassociation.ts`: `y = x + a` (or `x - a`, `a + x`) followed by `z = y + b` (or `- b`) becomes
+     `z = x + (a + b)`, so `a++` (`(a = a + 1) - 1`) leaves `a + 0`, which the identities remove.
    - `copy-propagation.ts`: after `x = y` or `x = 5`, reads of `x` read `y` or `5` instead.
    - `dead-code-elimination.ts`: removes instructions whose `dest` is never read and that have no side effects.
+   - `known-branch-elimination.ts`: a `BR.NZ` whose condition is moved from a number literal (`_T = 1`), or whose two
+     sides are the same block with the same params, becomes a `BR.GO` to the side always taken. The other side is then
+     removed by the unreachable pass if nothing else reaches it.
+   - `empty-block-skipping.ts`: a block whose only instruction is `BR.GO` to another block is skipped: branches to it
+     go straight to its target, with their params mapped through its args. A block jumping to another such block waits
+     for the next round, so a cycle of empty blocks is left alone.
+   - `block-merging.ts`: when a block ends with `BR.GO B`, B is the target of no other branch, is not a function entry
+     and ends with a branch or `RET`, B's instructions are appended (after one move per arg, `arg = param`) and B is
+     left empty for the unreachable pass. The SSA lowering never makes such a pair: they appear when
+     `known-branch-elimination.ts` turns a `BR.NZ` into a `BR.GO`, as in `if (1)`. Merged blocks can show two temporaries with the same name: they are different objects.
+   - `unused-block-argument-elimination.ts`: an arg that no instruction of its block reads (branch params count) is
+     removed, together with the matching param of every branch to that block. Function entries keep their args.
    - `unreachable-block-elimination.ts`: keeps only the blocks reached from `main_0` through branches and calls, from
      `allBlocks` and `blocksPerFunction` (a function left with no blocks is deleted from the map). So functions that are
      never called, stdlib ones included, are not emitted, and calling an undefined function only throws when the call
@@ -228,7 +247,7 @@ Identifiers cannot contain `_` (lexer `ID` rule). The compiler relies on that: t
   SSA, the generated asm and the simulation output.
 - The assembler tests compare against hex produced by the official Viking assembler. Treat those expected strings as
   ground truth; don't update them to match new output.
-- All tests should pass (181 today), and `npx tsc --noEmit` should be clean, before you finish a change. Programs that use
+- All tests should pass (185 today), and `npx tsc --noEmit` should be clean, before you finish a change. Programs that use
   `malloc`/`free` must start with `#include <stdlib>`.
 
 ## Operations

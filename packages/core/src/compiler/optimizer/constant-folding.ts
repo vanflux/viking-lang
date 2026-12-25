@@ -3,7 +3,7 @@ import { Optimization } from './optimization';
 import { SSABinaryInstruction, SSAMoveInstruction, SSAUnaryInstruction } from '../ssa-ir/instructions';
 import { SSALiteralNumberValue } from '../ssa-ir/values';
 
-const toWord = (value: number) => (value << 16) >> 16;
+export const toWord = (value: number) => (value << 16) >> 16;
 
 const BINARY: Record<string, (x: number, y: number) => number | undefined> = {
   '+': (x, y) => x + y,
@@ -21,6 +21,17 @@ const UNARY: Record<string, (x: number) => number> = {
   '-': x => -x,
 };
 
+/*
+Before:
+_T0 = 2 * 3
+_T1 = - 5
+_T2 = 30000 + 30000
+
+After:
+_T0 = 6
+_T1 = -5
+_T2 = -5536
+*/
 export class ConstantFolding extends Optimization {
   public run(ssa: SSA) {
     let changed = false;
