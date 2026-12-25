@@ -78,7 +78,8 @@ export class LinearScan implements IRegisterAllocator {
 
     const allocations = new Map<SSAVariable, Allocation>();
     const liveRanges = new LiveRanges();
-    for (let i = 0; i < block.args.length; i++) {
+    const argIndexes = block.args.map((_, i) => i);
+    for (const i of [...argIndexes.filter(i => argAllocations?.[i]), ...argIndexes.filter(i => !argAllocations?.[i])]) {
       const arg = block.args[i];
       const argAllocation = argAllocations?.[i];
       const allocation =  argAllocation ?? alloc();

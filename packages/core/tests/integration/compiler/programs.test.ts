@@ -323,6 +323,21 @@ describe('Compiler errors', () => {
     expect(numbers).to.deep.equal([407]);
   });
 
+  it('Gives a repeated branch param a register no later block argument inherits', async () => {
+    const { numbers } = await compileAndRun(`#include <stdlib>
+    int mix(int x, int i, int y) {
+      int a = x;
+      int b = x;
+      int c = y;
+      while (i) { a = a + 1; b = b + 2; c = c + 3; i = i - 1; }
+      return a * 100 + b * 10 + c;
+    }
+    int main() {
+      printf("%d", mix(1, 2, 5));
+    }`);
+    expect(numbers).to.deep.equal([361]);
+  });
+
   it('Rejects non-constant global initializers', () => {
     expect(() => compile('int a = 1; int b = a; int main() { return b; }')).to.throw('Global initializer must be constant');
   });

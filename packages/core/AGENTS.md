@@ -161,8 +161,9 @@ tests/
 5. **Register allocation** (`register-allocator/linear-scan.ts`): this is a simplified per-block linear scan. It
    writes the result straight onto `SSAVariable.register` (`'r1'`–`'r4'`) or `SSAVariable.stackPos` (a byte offset,
    multiple of 2). Branch targets inherit the allocations of the incoming params from the first predecessor
-   processed; an arg whose inherited register or stack slot is already taken by an earlier arg of the same block
-   (the same variable passed twice) gets a fresh one. A variable that is never used after its definition gets no allocation, and codegen skips
+   processed. Only the first occurrence of a param passes its location down (`inherit`), so an arg fed by a variable
+   already passed to an earlier arg (`BR.GO f_1(x0, x0)`) gets a fresh one. Inherited args are assigned before fresh
+   ones, so `alloc()` never takes a register that a later arg inherits. A variable that is never used after its definition gets no allocation, and codegen skips
    instructions whose destination has none.
 6. **Code generation** (`code-gen/codegen.ts`, `CodeGen implements ICodeGen`): walks the SSA and emits assembly text.
 
@@ -255,7 +256,7 @@ Identifiers cannot contain `_` (lexer `ID` rule). The compiler relies on that: t
   SSA, the generated asm and the simulation output.
 - The assembler tests compare against hex produced by the official Viking assembler. Treat those expected strings as
   ground truth; don't update them to match new output.
-- All tests should pass (188 today), and `npx tsc --noEmit` should be clean, before you finish a change. Programs that use
+- All tests should pass (189 today), and `npx tsc --noEmit` should be clean, before you finish a change. Programs that use
   `malloc`/`free` must start with `#include <stdlib>`.
 
 ## Operations
